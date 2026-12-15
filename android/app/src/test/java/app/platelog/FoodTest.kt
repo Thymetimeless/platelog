@@ -1,0 +1,53 @@
+package app.platelog
+
+import app.platelog.data.Gtin
+import app.platelog.data.MealAi
+import app.platelog.data.OpenFoodFacts
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FoodTest {
+    @Test fun gtinMatchesWebAppRules() {
+        assertEquals("8851959132012", Gtin.extract("8851959132012"))
+        assertEquals("0036000291452", Gtin.extract("036000291452")) // UPC-A -> EAN-13
+        assertEquals("8851959132012", Gtin.extract("]d2010885195913201217261231\u001d10ABC")) // GS1 DataMatrix
+        assertEquals("8851959132012", Gtin.extract("https://id.gs1.org/01/08851959132012/10/ABC"))
+        assertNull(Gtin.extract("8851959132013")) // bad check digit
+        assertNull(Gtin.extract("https://example.com"))
+    }
+
+    @Test fun mealRequestCarriesImagesPromptAndSchema() {
+        val body = MealAi.request(listOf("AAAA", "BBBB"), "less rice")
+        val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertEquals(3, parts.length())
+        assertEquals("AAAA", parts.getJSONObject(0).getJSONObject("inline_data").getString("data"))
+        val text = parts.getJSONObject(2).getString("text")
+        assertTrue(text.contains("these 2 photos") && text.contains("The user adds: \"less rice\""))
+        assertEquals("application/json", body.getJSONObject("generationConfig").getString("responseMimeType"))
+    }
+
+    @Test fun parsesAndCleansModelAnswer() {
+        val response = JSONObject("""{"candidates":[{"content":{"parts":[{"thought":true,"text":"hmm"},{"text":
+            "{\"items\":[{\"name\":\"Khao man gai (chicken rice with soup and\",\"grams\":350.4,\"kcal\":600,\"protein_g\":30,\"carbs_g\":70,\"fat_g\":20,\"sugar_g\":2,\"fiber_g\":1,\"sodium_mg\":900,\"confidence\":\"HIGH\"},{\"name\":\"\",\"grams\":0,\"kcal\":0}],\"notes\":\"Typical plate\"}"}]}}]}""")
+        val est = MealAi.parse(JSONObject(MealAi.answerText(response)))
+        assertEquals(1, est.items.size)
+        assertEquals("Khao man gai", est.items[0].name)
+        assertEquals(350.0, est.items[0].grams, 0.0)
+        assertEquals("high", est.items[0].confidence)
+        assertEquals("Typical plate", est.notes)
+    }
+
+    @Test fun openFoodFactsProductScales() {
+        val p = OpenFoodFacts.toProduct(JSONObject("""{"code":"8851959132012","product_name":"","product_name_th":"Milk","brands":"xx:CP-Meiji, Other",
+            "nutriments":{"energy_100g":418.4,"proteins_100g":"3.2","salt_100g":0.25},"serving_quantity":200}"""), "8851959132012")
+        assertEquals("CP-Meiji Milk", p.displayName())
+        assertEquals(200.0, p.defaultGrams(), 0.0)
+        val n = p.nutrientsFor(200.0)!!
+        assertEquals(200.0, n.kcal, 0.01)
+        assertEquals(6.4, n.protein, 0.01)
+        assertEquals(200.0, n.sodium!!, 0.01)
+    }
+}

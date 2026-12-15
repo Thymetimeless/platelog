@@ -57,9 +57,10 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
     val t = s.today
     var confirmDelete by remember { mutableStateOf<Entry?>(null) }
 
+    Box(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) {
     LazyColumn(
-        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { Header(s, vm) }
@@ -69,9 +70,16 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
         item { WaterCard(t.water, t.goals.water, vm::setWater) }
         item { Text("Food", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = p.text) }
         if (t.entries.isEmpty()) item {
-            Text("Nothing logged yet. Photo, barcode and search arrive in the next build.", color = p.muted)
+            Text("Nothing logged yet. Tap + Log food to add a photo, a barcode or a description.", color = p.muted)
         }
         items(t.entries, key = { it.id }) { e -> FoodRow(e) { confirmDelete = e } }
+    }
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(20.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(p.gradA, p.gradB))).clickable(onClick = vm::startAdd)
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { Text("+  Log food", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) }
     }
 
     confirmDelete?.let { e ->

@@ -1,0 +1,199 @@
+package app.platelog.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+// Ports of the web app's src/ai.ts (meal estimate), src/gs1.ts (barcode parsing) and src/off.ts (Open Food Facts),
+// so both clients log food the same way.
+
+/** One food to review before it is logged. Nutrients are for [grams]. */
+data class FoodItem(val name: String, val grams: Double, val nutrients: Nutrients, val confidence: String = "high")
+
+data class MealEstimate(val items: List<FoodItem>, val notes: String)
+
+object MealAi {
+    private val MEAL_PROMPT = """You are a registered dietitian estimating the nutrition of a meal.
+Rules:
+- List each distinct food or drink separately (rice, each dish or side, soup, dipping sauce, drink). Merge tiny garnishes into their dish.
+- Estimate the edible weight in grams actually present. Use plates, bowls, cutlery, hands or packaging for scale. Exclude bones, shells and packaging.
+- Include hidden calories: cooking oil, coconut milk, sugar in drinks and sauces, batter on fried food.
+- Thai and other Asian food is common. Use typical Thai recipes and portions (e.g. Thai iced tea and coffee contain sweetened condensed milk unless stated; a 7-Eleven ready meal is usually 150-300 g).
+- All nutrient values are for the estimated grams, not per 100 g. Sodium in milligrams.
+- confidence is "low" when the portion or ingredients are hard to judge.
+- If there is no food, return an empty items list and say why in notes.
+- Write names and notes in English. Keep each name short (at most 6 words); put details in notes, not in the name."""
+
+    private val MEAL_SCHEMA: JSONObject by lazy {
+        val num = JSONObject().put("type", "number")
+        val fields = listOf("kcal", "protein_g", "carbs_g", "fat_g", "sugar_g", "fiber_g", "sodium_mg")
+        val itemProps = JSONObject()
+            .put("name", JSONObject().put("type", "string").put("description", "At most 6 words, e.g. \"Khao man gai (chicken rice)\" or \"Thai iced tea\""))
+            .put("grams", JSONObject().put("type", "number").put("description", "Estimated edible weight in grams"))
+            .put("confidence", JSONObject().put("type", "string").put("enum", JSONArray(listOf("low", "medium", "high"))))
+        fields.forEach { itemProps.put(it, num) }
+        val item = JSONObject().put("type", "object").put("properties", itemProps)
+            .put("required", JSONArray(listOf("name", "grams") + fields + "confidence")).put("additionalProperties", false)
+        JSONObject().put("type", "object")
+            .put("properties", JSONObject()
+                .put("items", JSONObject().put("type", "array").put("items", item))
+                .put("notes", JSONObject().put("type", "string").put("description", "One short sentence on key assumptions")))
+            .put("required", JSONArray(listOf("items", "notes"))).put("additionalProperties", false)
+    }
+
+    /** The Gemini generateContent body the server's POST /api/ai forwards. Images are base64 JPEGs. */
+    fun request(images: List<String>, text: String): JSONObject {
+        val n = images.size
+        val context = if (n > 0) {
+            val what = if (n > 1) "these $n photos (the same meal from other angles, or more dishes of one meal; do not count a dish twice)" else "the photo"
+            "Estimate the meal in $what." + if (text.isNotBlank()) "\nThe user adds: \"${text.take(500)}\"" else ""
+        } else {
+            "Estimate this meal the user ate: \"${text.take(1000)}\""
+        }
+        val parts = JSONArray()
+        images.forEach { parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", it))) }
+        parts.put(JSONObject().put("text", "$MEAL_PROMPT\n\n$context")) // text after the images, as Gemini's docs advise
+        return JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", MEAL_SCHEMA))
+    }
+
+    /** Gemini's answer -> the model's JSON text, or an error message the screen can show. */
+    fun answerText(response: JSONObject): String {
+        response.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotEmpty() }
+            ?.let { throw IOException("Gemini blocked the request ($it).") }
+        val cand = response.optJSONArray("candidates")?.optJSONObject(0)
+        val parts = cand?.optJSONObject("content")?.optJSONArray("parts")
+        val text = (0 until (parts?.length() ?: 0)).mapNotNull { parts!!.optJSONObject(it) }
+            .filter { it.has("text") && !it.optBoolean("thought") }.joinToString("") { it.getString("text") }
+        if (text.isEmpty()) throw IOException("Gemini returned no answer (finishReason ${cand?.optString("finishReason")?.ifEmpty { null } ?: "unknown"}).")
+        return text
+    }
+
+    /** Never trust the model's output shape. */
+    fun parse(raw: JSONObject): MealEstimate {
+        fun num(o: JSONObject, k: String) = o.optDouble(k, 0.0).takeIf { it.isFinite() && it >= 0 } ?: 0.0
+        val arr = raw.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { o ->
+            // A long name cut at 80 chars can leave "Name (half a detail": drop the unclosed part and trailing punctuation.
+            val name = o.optString("name").trim().take(80).replace(Regex("""\s*\([^)]*$"""), "").replace(Regex("""[\s:;,.-]+$"""), "")
+            val conf = o.optString("confidence").lowercase()
+            FoodItem(
+                name.ifEmpty { "Food" }, Math.round(num(o, "grams")).toDouble(),
+                Nutrients(num(o, "kcal"), num(o, "protein_g"), num(o, "carbs_g"), num(o, "fat_g"),
+                    num(o, "sugar_g"), num(o, "fiber_g"), num(o, "sodium_mg")),
+                if (conf == "high" || conf == "medium") conf else "low",
+            )
+        }.filter { it.nutrients.kcal > 0 || it.grams > 0 }
+        return MealEstimate(items, raw.optString("notes").trim().take(300))
+    }
+}
+
+object Gtin {
+    private const val GS = '\u001d'
+
+    /** Mod-10 check used by every GTIN length (8, 12, 13, 14). */
+    fun isValid(code: String): Boolean {
+        if (!Regex("""^(\d{8}|\d{12,14})$""").matches(code)) return false
+        val d = code.map { it - '0' }
+        val sum = d.dropLast(1).reversed().withIndex().sumOf { (i, v) -> if (i % 2 == 0) v * 3 else v }
+        return (10 - sum % 10) % 10 == d.last()
+    }
+
+    /** GTIN-14/13/12/8 -> the shortest standard form (EAN-8, or 13 digits for EAN-13/UPC-A). */
+    fun normalize(code: String): String = when {
+        code.length == 14 && code.startsWith("000000") -> code.substring(6)
+        code.length == 14 && code.startsWith("0") -> code.substring(1)
+        code.length == 12 -> "0$code"
+        else -> code
+    }
+
+    /** A normalized GTIN from what a scanner returns (EAN/UPC, GS1 DataMatrix, GS1 Digital Link), or null. */
+    fun extract(raw: String): String? {
+        val s = raw.trim().replace(Regex("""^\][A-Za-z]\d"""), "") // AIM symbology identifier
+        var gtin: String? = null
+        if (Regex("""^\d+$""").matches(s)) {
+            gtin = when {
+                s.length == 16 && s.startsWith("01") -> s.substring(2)
+                s.length in listOf(8, 12, 13, 14) -> s
+                s.startsWith("01") && s.length > 16 -> s.substring(2, 16)
+                else -> null
+            }
+        } else {
+            val m = Regex("""^$GS?01(\d{14})""").find(s)
+                ?: Regex("""${GS}01(\d{14})""").find(s)
+                ?: Regex("""\(01\)\s*(\d{14})""").find(s)
+                ?: Regex("""^https?://[^?#]*/01/(\d{8,14})(?:[/?#]|$)""", RegexOption.IGNORE_CASE).find(s)
+            gtin = m?.groupValues?.get(1)?.padStart(14, '0')
+        }
+        return gtin?.takeIf { isValid(it) }?.let(::normalize)
+    }
+}
+
+/** A packaged product from Open Food Facts. Values per 100 g and/or per serving. */
+data class Product(
+    val code: String, val name: String, val brand: String?,
+    val per100: Nutrients?, val perServing: Nutrients?, val servingGrams: Double?, val packageGrams: Double?,
+) {
+    /** The amount offered first: one serving, else the whole pack, else 100 g. */
+    fun defaultGrams(): Double = servingGrams ?: packageGrams?.takeIf { it <= 1000 } ?: 100.0
+
+    fun nutrientsFor(grams: Double): Nutrients? =
+        per100?.scale(grams / 100) ?: if (perServing != null && servingGrams != null) perServing.scale(grams / servingGrams) else perServing
+
+    fun displayName() = listOfNotNull(brand, name).joinToString(" ")
+}
+
+fun Nutrients.scale(f: Double) = Nutrients(kcal * f, protein * f, carbs * f, fat * f, sugar?.times(f), fiber?.times(f), sodium?.times(f))
+
+object OpenFoodFacts {
+    private const val FIELDS = "code,product_name,product_name_en,product_name_th,brands,nutriments,serving_size,serving_quantity,quantity,product_quantity"
+
+    fun toProduct(p: JSONObject, code: String): Product {
+        val m = p.optJSONObject("nutriments") ?: JSONObject()
+        fun n(o: JSONObject, k: String): Double? {
+            if (!o.has(k) || o.isNull(k)) return null
+            val v = o.opt(k).let { if (it is String) it.toDoubleOrNull() else (it as? Number)?.toDouble() }
+            return v?.takeIf { it.isFinite() && it >= 0 }
+        }
+        fun nutrients(sfx: String): Nutrients? {
+            val kj = n(m, "energy-kj$sfx") ?: n(m, "energy$sfx") // plain "energy" is in kJ
+            val kcal = n(m, "energy-kcal$sfx") ?: kj?.div(4.184) ?: return null
+            val sodiumG = n(m, "sodium$sfx") ?: n(m, "salt$sfx")?.div(2.5)
+            return Nutrients(kcal, n(m, "proteins$sfx") ?: 0.0, n(m, "carbohydrates$sfx") ?: 0.0, n(m, "fat$sfx") ?: 0.0,
+                n(m, "sugars$sfx"), n(m, "fiber$sfx"), sodiumG?.times(1000))
+        }
+        val name = listOf("product_name", "product_name_en", "product_name_th").map { p.optString(it).trim() }.firstOrNull { it.isNotEmpty() }
+        val brand = p.optString("brands").split(",").first().replace(Regex("^[a-z]{2}:"), "").trim().ifEmpty { null }
+        return Product(p.optString("code").ifEmpty { code }, name ?: "Product $code", brand, nutrients("_100g"), nutrients("_serving"),
+            n(p, "serving_quantity")?.takeIf { it > 0 }, n(p, "product_quantity")?.takeIf { it > 0 })
+    }
+
+    /** Null when the barcode is unknown. Throws IOException when offline or rate limited. */
+    suspend fun lookup(code: String): Product? = withContext(Dispatchers.IO) {
+        if (!Regex("""^\d{8,14}$""").matches(code)) return@withContext null
+        // v3.4 is pinned on purpose: v3.5+ replace the flat `nutriments` object with a new `nutrition` shape.
+        val conn = URL("https://world.openfoodfacts.org/api/v3.4/product/$code?fields=$FIELDS").openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
+            conn.setRequestProperty("User-Agent", "PlateLog/1.0 (open-source Android app)")
+            when (conn.responseCode) {
+                404 -> null
+                429, 503 -> throw IOException("Open Food Facts is busy. Wait a minute and try again.")
+                200 -> {
+                    val data = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val p = data.optJSONObject("product")
+                    if (p == null || data.optString("status") == "failure") null else toProduct(p, code)
+                }
+                else -> throw IOException("Open Food Facts answered ${conn.responseCode}.")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

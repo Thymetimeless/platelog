@@ -17,7 +17,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.platelog.ui.AddScreen
 import app.platelog.ui.AppViewModel
+import app.platelog.ui.ReviewScreen
 import app.platelog.ui.LocalPalette
 import app.platelog.ui.LoginScreen
 import app.platelog.ui.PlateLogTheme
@@ -49,6 +51,8 @@ class MainActivity : ComponentActivity() {
                     Screen.Login -> LoginScreen(s.loginError, s.busy, vm::login)
                     Screen.Today -> TodayScreen(s, vm)
                     Screen.Settings -> SettingsScreen(s, vm)
+                    Screen.Add -> AddScreen(s, vm)
+                    Screen.Review -> ReviewScreen(s, vm)
                 }
             }
         }

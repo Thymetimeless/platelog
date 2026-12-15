@@ -13,7 +13,15 @@ import app.platelog.data.Me
 import app.platelog.data.Nutrients
 import app.platelog.data.Repo
 import app.platelog.data.streak
+import android.graphics.Bitmap
+import android.net.Uri
+import app.platelog.data.FoodItem
+import app.platelog.data.Gtin
+import app.platelog.data.OpenFoodFacts
 import app.platelog.update.Installer
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.UUID
 import app.platelog.update.UpdateCheck
 import app.platelog.update.UpdateInfo
 import app.platelog.update.Updates
@@ -37,7 +45,21 @@ class FileDisk(private val dir: File) : Disk {
     }
 }
 
-enum class Screen { Loading, Login, Today, Settings }
+enum class Screen { Loading, Login, Today, Settings, Add, Review }
+
+/** A photo waiting to be analyzed: the JPEG sent to the AI and a small preview. */
+class Photo(val jpegBase64: String, val preview: Bitmap)
+
+/** Logging food: photos and note collected first, then one AI request (like the web app), then review. */
+data class AddState(
+    val photos: List<Photo> = emptyList(),
+    val working: String? = null, // what we are waiting for, e.g. "Analyzing your meal"
+    val error: String? = null,
+    val items: List<FoodItem> = emptyList(), // to review
+    val notes: String = "",
+    val source: String = "manual",
+    val barcode: String? = null,
+)
 
 data class TodayState(
     val day: LocalDate = LocalDate.now(),
@@ -59,6 +81,7 @@ data class UiState(
     val version: String = "",
     val update: UpdateInfo? = null,
     val updateStatus: String? = null, // result of the last "Check for updates"
+    val add: AddState = AddState(),
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -85,7 +108,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun remember(username: String) {
         prefs.edit().putString(USER, username).apply()
-        _state.update { it.copy(screen = Screen.Today, username = username) }
+        _state.update { it.copy(screen = if (it.screen in listOf(Screen.Loading, Screen.Login)) Screen.Today else it.screen, username = username) }
     }
 
     /** Rebuilds the screen state from the local copy (fast, no network). */
@@ -160,6 +183,88 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         open(Screen.Today)
     }
 
+    // ---------- logging food ----------
+    private fun setAdd(f: (AddState) -> AddState) = _state.update { it.copy(add = f(it.add)) }
+
+    fun startAdd() = _state.update { it.copy(screen = Screen.Add, add = AddState()) }
+
+    fun addPhoto(uri: Uri) = viewModelScope.launch {
+        if (_state.value.add.photos.size >= MAX_PHOTOS) return@launch
+        val photo = withContext(Dispatchers.IO) { runCatching { Photos.load(getApplication(), uri) }.getOrNull() }
+        if (photo == null) setAdd { it.copy(error = "Could not read that photo.") }
+        else setAdd { if (it.photos.size < MAX_PHOTOS) it.copy(photos = it.photos + photo, error = null) else it }
+    }
+
+    fun removePhoto(i: Int) = setAdd { it.copy(photos = it.photos.filterIndexed { j, _ -> j != i }) }
+
+    /** Sends the photos and/or the description in one AI request. */
+    fun analyze(note: String) = viewModelScope.launch {
+        val photos = _state.value.add.photos
+        if (photos.isEmpty() && note.isBlank()) return@launch
+        setAdd { it.copy(working = if (photos.isEmpty()) "Estimating your meal" else "Analyzing your photo" + if (photos.size > 1) "s" else "", error = null) }
+        try {
+            val est = api.estimateMeal(photos.map { it.jpegBase64 }, note.trim())
+            if (est.items.isEmpty()) {
+                setAdd { it.copy(working = null, error = "No food found. ${est.notes}".trim()) }
+            } else {
+                setAdd { it.copy(working = null, items = est.items, notes = est.notes, source = if (photos.isEmpty()) "text" else "photo", barcode = null) }
+                open(Screen.Review)
+            }
+        } catch (e: Exception) {
+            setAdd { it.copy(working = null, error = e.message ?: "The AI did not answer. Try again.") }
+        }
+    }
+
+    /** A scanned code: Open Food Facts first, then review with one serving. */
+    fun barcode(raw: String) = viewModelScope.launch {
+        val code = Gtin.extract(raw)
+        if (code == null) {
+            setAdd { it.copy(error = "That code has no product number. Scan the barcode on the pack.") }
+            return@launch
+        }
+        setAdd { it.copy(working = "Looking up $code", error = null) }
+        try {
+            val p = OpenFoodFacts.lookup(code)
+            val grams = p?.defaultGrams() ?: 100.0
+            val n = p?.nutrientsFor(grams)
+            if (p == null || n == null) {
+                // Not in the database (or no nutrition values): the user fills in the label values.
+                setAdd { it.copy(working = null, items = listOf(FoodItem(p?.displayName() ?: "", grams, Nutrients.ZERO)), notes =
+                    "Product $code is not in Open Food Facts${if (p != null) " without nutrition values" else ""}. Copy the values from the label.",
+                    source = "barcode", barcode = code) }
+            } else {
+                setAdd { it.copy(working = null, items = listOf(FoodItem(p.displayName(), grams, n)), notes =
+                    listOfNotNull(p.servingGrams?.let { g -> "One serving is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
+                        .joinToString(", ").replaceFirstChar { it.uppercase() }.let { if (it.isEmpty()) "Values from Open Food Facts." else "$it." },
+                    source = "barcode", barcode = code) }
+            }
+            open(Screen.Review)
+        } catch (e: Exception) {
+            setAdd { it.copy(working = null, error = e.message ?: "Lookup failed.") }
+        }
+    }
+
+    fun manual() {
+        setAdd { it.copy(items = listOf(FoodItem("", 100.0, Nutrients.ZERO)), notes = "", source = "manual", barcode = null, error = null) }
+        open(Screen.Review)
+    }
+
+    /** Logs the reviewed items on the day being viewed, at the current time. */
+    fun saveItems(items: List<FoodItem>) {
+        val a = _state.value.add
+        val day = _state.value.today.day.toString()
+        val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        val hour = LocalTime.now().hour
+        val meal = if (hour < 10) "breakfast" else if (hour < 15) "lunch" else if (hour < 21) "dinner" else "snack"
+        change {
+            items.forEach { f ->
+                repo.addEntry(Entry(UUID.randomUUID().toString(), day, time, f.name.ifBlank { "Food" }, f.grams.takeIf { it > 0 },
+                    f.nutrients, a.source, a.barcode, meal))
+            }
+        }
+        _state.update { it.copy(screen = Screen.Today, add = AddState()) }
+    }
+
     fun setWater(glasses: Int) = change { repo.setWater(_state.value.today.day.toString(), glasses) }
     fun deleteEntry(id: String) = change { repo.deleteEntry(id) }
 
@@ -171,7 +276,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        const val MAX_PHOTOS = 3
         private const val USER = "username"
+        fun fmt(v: Double) = if (v == Math.rint(v)) v.toLong().toString() else "%.1f".format(v)
         private const val SESSION_ENDED = "Your session has ended. Sign in again; changes on this phone are kept and will sync."
     }
 }
