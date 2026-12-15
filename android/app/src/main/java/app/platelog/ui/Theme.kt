@@ -17,6 +17,7 @@ data class Palette(
     val proteinBg: Color, val proteinInk: Color, val proteinBar: Color,
     val fatBg: Color, val fatInk: Color, val fatBar: Color,
     val waterBg: Color, val waterInk: Color, val peachBg: Color,
+    val greenBg: Color, val violetBg: Color, val skyBg: Color,
 )
 
 val LightPalette = Palette(
@@ -27,6 +28,7 @@ val LightPalette = Palette(
     proteinBg = Color(0xFFFFE3E8), proteinInk = Color(0xFFA61E4D), proteinBar = Color(0xFFE64980),
     fatBg = Color(0xFFFFF6CC), fatInk = Color(0xFF7A5D00), fatBar = Color(0xFFFAB005),
     waterBg = Color(0xFFE7F0FF), waterInk = Color(0xFF1864AB), peachBg = Color(0xFFFFE8D9),
+    greenBg = Color(0xFFE3F9E9), violetBg = Color(0xFFF1E9FF), skyBg = Color(0xFFDFF1FF),
 )
 
 val DarkPalette = Palette(
@@ -37,6 +39,7 @@ val DarkPalette = Palette(
     proteinBg = Color(0xFF3D1A26), proteinInk = Color(0xFFFFA8C5), proteinBar = Color(0xFFE64980),
     fatBg = Color(0xFF3A3210), fatInk = Color(0xFFFFE066), fatBar = Color(0xFFFAB005),
     waterBg = Color(0xFF142A45), waterInk = Color(0xFFA5D8FF), peachBg = Color(0xFF3B2418),
+    greenBg = Color(0xFF173323), violetBg = Color(0xFF2A1F40), skyBg = Color(0xFF132C40),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }

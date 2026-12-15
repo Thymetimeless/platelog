@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -80,16 +81,17 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
             }
         }
         if (t.entries.isEmpty()) item {
-            Text("Nothing logged yet. Tap + Log food to add a photo, a barcode or a description.", color = p.muted)
+            Text("Nothing logged yet. Tap + to add a photo, a barcode or a description.", color = p.muted)
         }
         items(t.entries, key = { it.id }) { e -> FoodRow(e) { vm.edit(e) } }
     }
-        Row(
-            Modifier.align(Alignment.BottomEnd).padding(20.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(p.gradA, p.gradB))).clickable { vm.startAdd() }
-                .padding(horizontal = 22.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { Text("+  Log food", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(64.dp)
+                .shadow(10.dp, CircleShape, ambientColor = p.gradB, spotColor = p.gradB).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(p.gradA, p.gradB))).clickable(onClickLabel = "Add food") { vm.startAdd() }
+                .semantics { contentDescription = "Add food" },
+            contentAlignment = Alignment.Center,
+        ) { Text("+", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 36.sp) }
     }
 
     if (weighing) WeightDialog(t.weights, onSave = { vm.saveWeight(it); weighing = false }, onDelete = vm::deleteWeight) { weighing = false }

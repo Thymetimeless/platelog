@@ -42,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +83,10 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
     val p = LocalPalette.current
     val a = s.add
     val context = LocalContext.current
+    // Which way of adding is open: null shows the tiles and quick picks (like the web app's "Add food" grid).
+    var mode by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) cameraUri?.let(vm::addPhoto) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AppViewModel.MAX_PHOTOS)) { uris ->
@@ -88,7 +94,7 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
     }
     var scanError by remember { mutableStateOf<String?>(null) }
     val full = a.photos.size >= AppViewModel.MAX_PHOTOS
-    val takePhoto = { Photos.newCameraUri(context).also { cameraUri = it; camera.launch(it) } }
+    val takePhoto = { mode = "photo"; Photos.newCameraUri(context).also { cameraUri = it; camera.launch(it) } }
     val scan = {
         scanError = null
         GmsBarcodeScanning.getClient(context).startScan()
@@ -99,8 +105,7 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
     var labelUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val labelCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) labelUri?.let(vm::readLabel) }
     val labelPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::readLabel) }
-    val takeLabel = { Photos.newCameraUri(context).also { labelUri = it; labelCamera.launch(it) } }
-    var query by rememberSaveable { mutableStateOf("") }
+    val takeLabel = { mode = "label"; Photos.newCameraUri(context).also { labelUri = it; labelCamera.launch(it) } }
     // Opened from the widget (camera, barcode) or from a barcode Open Food Facts did not know (label): start it right away.
     LaunchedEffect(a.autostart) {
         when (a.autostart) {
@@ -115,94 +120,167 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
         Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        TopBar("Log food") { vm.open(Screen.Today) }
+        TopBar("Add food") { if (mode != null && a.photos.isEmpty()) mode = null else vm.open(Screen.Today) }
         a.working?.let { Working(it) }
         (a.error ?: scanError)?.let { Text(it, color = p.danger) }
 
-        Section {
-            Text("📷 Meal photo", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
-            Text("Add up to ${AppViewModel.MAX_PHOTOS} photos and a description, then analyze them together.", color = p.muted, fontSize = 13.sp)
-            if (a.photos.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                a.photos.forEachIndexed { i, photo ->
-                    Box {
-                        Image(photo.preview.asImageBitmap(), "Photo ${i + 1}", Modifier.size(92.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
-                        Box(
-                            Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).clip(CircleShape).background(p.text.copy(alpha = 0.7f))
-                                .clickable { vm.removePhoto(i) }.semantics { contentDescription = "Remove photo ${i + 1}" },
-                            contentAlignment = Alignment.Center,
-                        ) { Text("✕", color = p.bg, fontSize = 14.sp) }
+        val busy = a.working != null
+        when (if (a.photos.isNotEmpty() && mode == null) "photo" else mode) { // photos waiting: keep their card open
+            "photo" -> ModeCard("📷", "Meal photo", p.peachBg) {
+                Text("Add up to ${AppViewModel.MAX_PHOTOS} photos and a description, then analyze them together.", color = p.muted, fontSize = 13.sp)
+                if (a.photos.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    a.photos.forEachIndexed { i, photo ->
+                        Box {
+                            Image(photo.preview.asImageBitmap(), "Photo ${i + 1}", Modifier.size(92.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).clip(CircleShape).background(p.text.copy(alpha = 0.7f))
+                                    .clickable { vm.removePhoto(i) }.semantics { contentDescription = "Remove photo ${i + 1}" },
+                                contentAlignment = Alignment.Center,
+                            ) { Text("✕", color = p.bg, fontSize = 14.sp) }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton(if (a.photos.isEmpty()) "📷 Take photo" else "📷 Add another", p.peachBg, Modifier.weight(1f), enabled = !full && !busy) { takePhoto() }
+                    SoftButton("🖼️ Gallery", p.skyBg, Modifier.weight(1f), enabled = !full && !busy) {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                }
+                OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), minLines = 2, shape = RoundedCornerShape(16.dp),
+                    label = { Text("Description (optional)") }, placeholder = { Text("Less rice, no sugar, shared with a friend") })
+                GradientButton("✨ Analyze", enabled = !busy && a.photos.isNotEmpty()) { vm.analyze(note) }
+            }
+            "describe" -> ModeCard("✍️", "Describe a meal", p.violetBg) {
+                OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), minLines = 3, shape = RoundedCornerShape(16.dp),
+                    label = { Text("What did you eat?") }, placeholder = { Text("2 fried eggs on rice and an iced latte") })
+                GradientButton("✨ Estimate", enabled = !busy && note.isNotBlank()) { vm.analyze(note) }
+            }
+            "label" -> ModeCard("📄", "Nutrition label", p.carbsBg) {
+                Text("Photograph the nutrition table straight on. The AI reads the values for you to check.", color = p.muted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton("📷 Take photo", p.carbsBg, Modifier.weight(1f), enabled = !busy) { takeLabel() }
+                    SoftButton("🖼️ Gallery", p.skyBg, Modifier.weight(1f), enabled = !busy) {
+                        labelPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { takePhoto() }, enabled = !full, modifier = Modifier.weight(1f)) {
-                    Text("Take photo")
+            "search" -> ModeCard("🔍", "Search", p.greenBg) {
+                OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+                    label = { Text("Food or product name") })
+                if (query.isNotBlank()) SoftButton("Search Open Food Facts for \"${query.trim()}\"", p.greenBg, Modifier.fillMaxWidth(), enabled = !busy) {
+                    vm.searchOnline(query)
                 }
-                OutlinedButton(
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    enabled = !full, modifier = Modifier.weight(1f),
-                ) { Text("Choose photos") }
+                a.results?.forEach { r ->
+                    FoodChoice(r.displayName(), r.defaultGrams(), r.nutrientsFor(r.defaultGrams())?.kcal ?: 0.0, p.greenBg) { vm.pickProduct(r, "search") }
+                }
             }
-            OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), minLines = 2,
-                label = { Text("Description") },
-                placeholder = { Text(if (a.photos.isEmpty()) "Or just describe it: 2 fried eggs on rice, iced latte" else "Optional: less rice, no sugar, shared with a friend") })
-            Button(onClick = { vm.analyze(note) }, enabled = a.working == null && (a.photos.isNotEmpty() || note.isNotBlank()), modifier = Modifier.fillMaxWidth()) {
-                Text("✨ Analyze", fontWeight = FontWeight.Bold)
+            else -> {
+                // The tiles, three per row, each with its own pastel colour (web app: .actions).
+                val tiles = listOf(
+                    Tile("📷", "Photo", p.peachBg) { mode = "photo" },
+                    Tile("🏷️", "Barcode", p.skyBg) { scan() },
+                    Tile("✍️", "Describe", p.violetBg) { mode = "describe" },
+                    Tile("🔍", "Search", p.greenBg) { mode = "search" },
+                    Tile("📄", "Label", p.carbsBg) { mode = "label" },
+                    Tile("✏️", "By hand", p.proteinBg) { vm.manual() },
+                )
+                tiles.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { TileButton(it, Modifier.weight(1f), enabled = !busy) } }
+                }
             }
         }
 
-        Section {
-            Text("Other ways", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
-            OutlinedButton(onClick = { scan() }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("🏷️ Scan a barcode") }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { takeLabel() }, enabled = a.working == null, modifier = Modifier.weight(1f)) { Text("📄 Photo of a label") }
-                OutlinedButton(onClick = { labelPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    enabled = a.working == null, modifier = Modifier.weight(1f)) { Text("Choose label") }
-            }
-            OutlinedButton(onClick = vm::manual, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("✏️ Enter by hand") }
-        }
-
-        Section {
-            Text("🔎 Find food", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
-            OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Search your foods or Open Food Facts") })
-            val q = query.trim().lowercase()
+        // Quick picks: favorites and recent foods, filtered by the search text when searching.
+        if (mode == null || mode == "search") {
+            val q = if (mode == "search") query.trim().lowercase() else ""
             val favs = s.today.favorites.filter { q.isEmpty() || q in it.name.lowercase() }
             val recent = s.today.recent.filter { q.isEmpty() || q in it.name.lowercase() }
             if (favs.isNotEmpty()) {
-                Text("★ Favorites", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("⭐ Favorites", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
                 favs.take(if (q.isEmpty()) 6 else 20).forEach { f ->
-                    FoodChoice(f.name, f.grams, f.nutrients.kcal) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source) }
+                    FoodChoice(f.name, f.grams, f.nutrients.kcal, p.proteinBg) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source) }
                 }
             }
             if (recent.isNotEmpty()) {
-                Text("Recent", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                recent.take(if (q.isEmpty()) 6 else 20).forEach { e ->
-                    FoodChoice(e.name, e.grams, e.nutrients.kcal) { vm.pick(FoodItem(e.name, e.grams ?: 0.0, e.nutrients), e.source, e.barcode) }
+                Text("🕘 Recent", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
+                recent.take(if (q.isEmpty()) 8 else 20).forEach { e ->
+                    FoodChoice(e.name, e.grams, e.nutrients.kcal, p.peachBg) { vm.pick(FoodItem(e.name, e.grams ?: 0.0, e.nutrients), e.source, e.barcode) }
                 }
-            }
-            if (q.isNotEmpty()) OutlinedButton(onClick = { vm.searchOnline(query) }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) {
-                Text("Search Open Food Facts for \"${query.trim()}\"")
-            }
-            a.results?.forEach { r ->
-                FoodChoice(r.displayName(), r.defaultGrams(), r.nutrientsFor(r.defaultGrams())?.kcal ?: 0.0) { vm.pickProduct(r, "search") }
             }
         }
     }
 }
 
+private class Tile(val icon: String, val label: String, val color: Color, val onClick: () -> Unit)
+
 @Composable
-private fun FoodChoice(name: String, grams: Double?, kcal: Double, onClick: () -> Unit) {
+private fun TileButton(t: Tile, modifier: Modifier, enabled: Boolean) {
+    val p = LocalPalette.current
+    Column(
+        modifier.shadow(6.dp, RoundedCornerShape(20.dp), ambientColor = p.accent.copy(alpha = 0.25f), spotColor = p.accent.copy(alpha = 0.25f))
+            .clip(RoundedCornerShape(20.dp)).background(p.card).clickable(enabled = enabled, onClick = t.onClick).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(t.color), contentAlignment = Alignment.Center) {
+            Text(t.icon, fontSize = 26.sp)
+        }
+        Text(t.label, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+/** A card for one way of adding: coloured icon and title, then its controls. */
+@Composable
+private fun ModeCard(icon: String, title: String, color: Color, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Column(
+        Modifier.fillMaxWidth().clip(CardShape).background(p.card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(color), contentAlignment = Alignment.Center) { Text(icon, fontSize = 22.sp) }
+            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = p.text, modifier = Modifier.padding(start = 12.dp))
+        }
+        content()
+    }
+}
+
+@Composable
+private fun SoftButton(text: String, color: Color, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        modifier.clip(RoundedCornerShape(16.dp)).background(if (enabled) color else p.line).clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (enabled) p.text else p.muted, fontWeight = FontWeight.Bold, maxLines = 2) }
+}
+
+/** The main action of a card, in the app's orange-to-pink gradient. */
+@Composable
+fun GradientButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(if (enabled) Brush.linearGradient(listOf(p.gradA, p.gradB)) else Brush.linearGradient(listOf(p.line, p.line)))
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (enabled) Color.White else p.muted, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) }
+}
+
+@Composable
+private fun FoodChoice(name: String, grams: Double?, kcal: Double, color: Color, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.bg).clickable(onClick = onClick).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.card).clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(name, color = p.text, fontWeight = FontWeight.Bold, maxLines = 2)
             if (grams != null && grams > 0) Text("${AppViewModel.fmt(grams)} g", color = p.muted, fontSize = 12.sp)
         }
-        Text("${kcal.roundToInt()} kcal", color = p.accent, fontWeight = FontWeight.ExtraBold)
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).background(p.peachBg).padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text("${kcal.roundToInt()} kcal", color = p.accent, fontWeight = FontWeight.ExtraBold)
+        }
     }
 }
 
@@ -275,7 +353,7 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
         if (a.notes.isNotBlank()) Text(a.notes, color = p.muted, fontSize = 13.sp)
         // A barcode Open Food Facts did not know: reading the label is quicker than typing it.
         if (editing == null && a.source == "barcode" && drafts.all { it.kcal.toDoubleOrNull() == 0.0 }) {
-            OutlinedButton(onClick = { vm.labelFor(a.barcode) }, modifier = Modifier.fillMaxWidth()) { Text("📄 Read the nutrition label instead") }
+            SoftButton("📄 Read the nutrition label instead", p.carbsBg, Modifier.fillMaxWidth()) { vm.labelFor(a.barcode) }
         }
 
         drafts.forEachIndexed { i, d ->
@@ -301,16 +379,14 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
                 }
             }
         }
-        TextButton({ drafts.add(Draft(FoodItem("", 100.0, Nutrients.ZERO))) }) { Text("+ Add another item") }
+        SoftButton("+ Add another item", p.greenBg, Modifier.fillMaxWidth()) { drafts.add(Draft(FoodItem("", 100.0, Nutrients.ZERO))) }
 
         Text("Total ${total.kcal.roundToInt()} kcal · Protein ${total.protein.roundToInt()} g · Carbs ${total.carbs.roundToInt()} g · Fat ${total.fat.roundToInt()} g",
             color = p.text, fontWeight = FontWeight.Bold)
-        Button(onClick = { vm.saveItems(drafts.map { it.toItem() }) }, enabled = valid, modifier = Modifier.fillMaxWidth()) {
-            Text(if (editing != null) "Save changes" else if (drafts.size == 1) "Save" else "Save ${drafts.size} items", fontWeight = FontWeight.Bold)
+        GradientButton(if (editing != null) "Save changes" else if (drafts.size == 1) "Save" else "Save ${drafts.size} items", enabled = valid) {
+            vm.saveItems(drafts.map { it.toItem() })
         }
-        if (editing != null) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("Delete this food", color = p.danger, fontWeight = FontWeight.Bold)
-        }
+        if (editing != null) SoftButton("🗑️ Delete this food", p.proteinBg, Modifier.fillMaxWidth()) { confirmDelete = true }
     }
 
     if (confirmDelete && editing != null) {
@@ -346,10 +422,10 @@ fun IdeasScreen(s: UiState, vm: AppViewModel) {
                     val n = idea.nutrients
                     Text("${n.kcal.roundToInt()} kcal · ${AppViewModel.fmt(idea.grams)} g", color = p.accent, fontWeight = FontWeight.Bold)
                     Text("Protein ${n.protein.roundToInt()} g · Carbs ${n.carbs.roundToInt()} g · Fat ${n.fat.roundToInt()} g", color = p.muted, fontSize = 13.sp)
-                    OutlinedButton(onClick = { vm.pick(idea, "text") }, modifier = Modifier.fillMaxWidth()) { Text("I ate this") }
+                    SoftButton("I ate this", p.peachBg, Modifier.fillMaxWidth()) { vm.pick(idea, "text") }
                 }
             }
-            OutlinedButton(onClick = { vm.ideas() }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("Other ideas") }
+            GradientButton("✨ Other ideas", enabled = a.working == null) { vm.ideas() }
         }
     }
 }
