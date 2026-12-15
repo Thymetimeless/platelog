@@ -1,0 +1,112 @@
+# PlateLog for Android: first design
+
+Status: **proposal, nothing built yet.** Pick a visual direction and answer the open questions at the end, then the
+app gets built in the `android/` folder of this repository.
+
+## Goals
+
+- A native Android app with the same features as the web app: meal photos (up to 3, with a note, one AI request),
+  barcode and GS1 DataMatrix/QR lookup, label reading, describe in words, quick add, favorites and recent foods,
+  calorie and macro goals, water, weight, streaks, AI ideas for what is left.
+- **Home-screen widgets** that show what is left today and open the camera or the scanner in one tap.
+- Same account and data as the web app: it talks to the existing PlateLog server, so the phone, the web app and any
+  other device show one diary.
+- Fast capture: from the widget to a running AI estimate in two taps.
+
+## Four visual directions
+
+All four have the same screens and features; they differ in look and in what the first screen puts first.
+Live mockups: [design/android-mockups.html](design/android-mockups.html) (open it in a browser).
+
+### A · Coral Pop: continuity with the web app
+![Option A](design/option-a-coral-pop.png)
+
+### B · Midnight Rings: dark, one glance tells the day
+![Option B](design/option-b-midnight-rings.png)
+
+### C · Snap Journal: camera first, the day as a photo feed
+![Option C](design/option-c-snap-journal.png)
+
+### D · Coach: numbers and trends for training goals
+![Option D](design/option-d-coach.png)
+
+| | A Coral Pop | B Midnight Rings | C Snap Journal | D Coach |
+|---|---|---|---|---|
+| First screen shows | kcal ring + macro tiles | 4 rings (kcal, protein, carbs, fat) | photo feed of today | exact numbers + 7-day chart |
+| Capture button | floating camera | glowing centre button | wide "Snap a meal" | "Log food" |
+| Feels like | friendly, colourful | calm, premium, dark | personal food journal | training tool |
+| Best widget | ring + camera/barcode/water | rings | one-tap camera | numbers + chart |
+| Light / dark | both (designed light) | dark first | both, follows Material You | both (designed light) |
+| Effort | low (styles exist) | medium (ring drawing) | medium (needs photo storage) | medium (charts) |
+
+Mixing is fine, for example D's numbers screen with A's colours, or C's camera widget with any direction.
+
+Direction C keeps meal photos to show them in the feed. Today the photos are only sent to the AI and then dropped;
+storing them needs space on the phone and on the server, so C adds that work and a privacy choice.
+
+## Widgets (all directions)
+
+Built with Jetpack Glance, like the Expense Tracker widget. Resizable; the content adapts to the size.
+
+| Size | Shows | Taps |
+|---|---|---|
+| 2x2 | kcal left (ring, rings or number, per direction) | camera, or opens the app |
+| 4x2 | kcal left + protein, carbs, fat + one line (last meal or protein to go) | camera, barcode, +1 glass of water |
+| 4x1 (optional) | one line: "724 kcal left · Protein 52 g to go" | opens the app |
+
+- Updates right after every change in the app, and every 30 minutes otherwise (WorkManager), so it is right after
+  midnight too.
+- The camera button opens a full-screen capture screen directly, skipping the home screen.
+- Widget settings like Expense Tracker's: theme (follow app, light, dark, see-through) and background opacity.
+
+## How it works
+
+Modelled on the Expense Tracker Android app (`android/` in that repository), which already solves login,
+background work, widgets and self-updates on this same server setup.
+
+| Part | Choice | Why |
+|---|---|---|
+| Language and UI | Kotlin, Jetpack Compose, Material 3 | same stack as Expense Tracker |
+| Widgets | Jetpack Glance | widgets written like the Compose screens |
+| Camera | CameraX | one live preview for meal photos and barcodes |
+| Barcodes | ML Kit barcode scanning, bundled model | works offline; reads EAN/UPC, QR and DataMatrix; GS1 parsing ported from `src/gs1.ts` |
+| Local data | Room (SQLite) + a send queue | works offline like the web app; same queue rules as `src/sync.ts` |
+| Server | the existing PlateLog server and API | one diary for app and web |
+| Sign-in | user name and password, session cookie (as Expense Tracker) | the phone never stores the password |
+| Background | WorkManager | send the queue, refresh widgets, check for updates |
+| Updates | self-update from the server (`/api/app/latest`, signed APK, SHA-256 check) | no app store needed, as in Expense Tracker |
+
+### AI key: move it to the server (recommended)
+
+The web app calls Gemini from the browser, so the key ships inside the app. A native APK can be unpacked, so a key
+in the app is readable. Proposal: add `POST /api/analyze` to the PlateLog server; the phone sends the photos and the
+note, the server calls Gemini with a key kept in the server's environment, and returns the estimate. The key then
+never leaves the server, the web app can use the same endpoint, and the server can enforce a daily limit per user.
+
+### What stays out of the repository
+
+Same rule as Expense Tracker: the repository is public.
+
+- Server address: `serverUrl=` in `~/.gradle/gradle.properties` on the build PC, never in `build.gradle.kts`.
+- Signing key and its passwords: a keystore file and `keystore.properties` outside the repo (both gitignored).
+- AI keys: only on the server (see above).
+- No user data, no database files, no APKs in git.
+
+## Plan
+
+1. Pick a direction (or a mix) and the widget set. **← now**
+2. Server: `POST /api/analyze` (AI on the server) and `/api/app/latest` + `/api/app/download` (updates).
+3. App skeleton: sign-in, today screen, sync with Room and the send queue, tests for the queue and GS1 parsing.
+4. Capture: CameraX photo flow (up to 3 photos + note), barcode scanner, review screen with editable numbers.
+5. Widgets: 2x2 and 4x2, then widget settings.
+6. Rest of the features: favorites, quick add, water, weight, goals, AI ideas.
+7. Signed release, self-update, install on the phone.
+
+Every step is committed and pushed to this repository.
+
+## Open questions for the owner
+
+1. Which direction: A, B, C, D, or a mix (say which parts)?
+2. Widgets: are 2x2 and 4x2 enough, or also the 4x1 line?
+3. AI on the server (recommended) or keep the key in the app?
+4. Direction C only: keep meal photos (phone only, or also on the server)?

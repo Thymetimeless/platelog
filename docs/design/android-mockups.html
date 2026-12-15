@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PlateLog Android: design directions</title>
+<!--
+  Static mockups for docs/ANDROID.md. Open in a browser; add ?option=a|b|c|d to show one direction
+  (used to render the PNG screenshots in this folder). Sample data only.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Thai', sans-serif; background: #eceae7; color: #222; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  .lead { margin: 0 0 28px; color: #555; max-width: 900px; }
+  .option { background: #fff; border-radius: 28px; padding: 28px; margin-bottom: 32px; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+  .option > header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
+  .option > header b { font-size: 22px; }
+  .option > header span { color: #777; }
+  .option > p { margin: 0 0 22px; color: #555; max-width: 980px; line-height: 1.5; }
+  .board { display: flex; gap: 36px; align-items: flex-start; flex-wrap: wrap; }
+  .caption { font-size: 13px; color: #888; margin: 10px 0 0; text-align: center; }
+
+  /* phone */
+  .phone { width: 340px; height: 720px; border-radius: 40px; border: 10px solid #1d1d1f; overflow: hidden; position: relative; flex: none; }
+  .phone .status { height: 28px; display: flex; justify-content: space-between; align-items: center; padding: 0 18px; font-size: 12px; font-weight: 600; }
+  .screen { position: absolute; inset: 28px 0 0; overflow: hidden; }
+  .navbar { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; justify-content: space-around; align-items: center; font-size: 11px; }
+  .navbar div { display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: .6; }
+  .navbar div.on { opacity: 1; font-weight: 700; }
+  .navbar i { font-style: normal; font-size: 20px; }
+
+  /* home screen with widgets */
+  .homescreen { width: 360px; height: 720px; border-radius: 40px; border: 10px solid #1d1d1f; overflow: hidden; position: relative; flex: none; padding: 54px 18px 18px;
+    display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 76px; gap: 14px 10px; align-content: start; }
+  .w2x2 { grid-column: span 2; grid-row: span 2; }
+  .w4x2 { grid-column: span 4; grid-row: span 2; }
+  .w4x1 { grid-column: span 4; }
+  .appicon { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .appicon div { width: 50px; height: 50px; border-radius: 16px; background: rgba(255,255,255,.85); display: flex; align-items: center; justify-content: center; font-size: 24px; }
+
+  /* ring via conic-gradient: --p is the percent filled */
+  .ring { --p: 64; --size: 150px; --w: 14px; --c: #e8590c; --t: #f0e2d9; width: var(--size); height: var(--size); border-radius: 50%; flex: none;
+    background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--t) 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--w)), #000 calc(100% - var(--w) + 1px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - var(--w)), #000 calc(100% - var(--w) + 1px)); }
+  /* The first (largest) ring sizes the wrapper; inner rings and the label are stacked on top, centred. */
+  .ringwrap { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .ringwrap > .ring:not(:first-child), .ringwrap > .center { position: absolute; }
+  .ringwrap > .center { text-align: center; line-height: 1.1; }
+  .bar { height: 7px; border-radius: 9px; background: rgba(0,0,0,.08); overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 9px; }
+
+  /* ===== A: Coral Pop ===== */
+  .a { background: #fff7f2; color: #2b2420; }
+  .a .card { background: #fff; border-radius: 22px; margin: 10px 14px; padding: 14px; box-shadow: 0 4px 14px rgba(120,60,30,.08); }
+  .a .title { display: flex; justify-content: space-between; align-items: center; padding: 8px 18px 0; font-weight: 800; font-size: 19px; }
+  .a .week { display: flex; justify-content: space-between; padding: 8px 14px 0; font-size: 12px; color: #6f625a; }
+  .a .week span { width: 38px; padding: 6px 0; text-align: center; border-radius: 14px; }
+  .a .week span.on { background: linear-gradient(160deg, #c2410c, #d6336c); color: #fff; font-weight: 700; }
+  .a .macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .a .macro { border-radius: 16px; padding: 8px; font-size: 11px; font-weight: 700; }
+  .a .macro b { display: block; font-size: 16px; margin: 2px 0 4px; }
+  .a .tile-c { background: #fff1d6; color: #8a5a00; } .a .tile-c .bar div { background: #f59f00; }
+  .a .tile-p { background: #ffe3e8; color: #a61e4d; } .a .tile-p .bar div { background: #e64980; }
+  .a .tile-f { background: #fff6cc; color: #7a5d00; } .a .tile-f .bar div { background: #fab005; }
+  .a .food { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #f0e2d9; font-size: 13px; }
+  .a .food:first-of-type { border-top: 0; }
+  .a .food .t { color: #6f625a; width: 38px; font-size: 11px; }
+  .a .food .n { flex: 1; } .a .food small { display: block; color: #6f625a; font-size: 10px; }
+  .a .fab { position: absolute; right: 18px; bottom: 80px; width: 60px; height: 60px; border-radius: 20px; background: linear-gradient(135deg, #c2410c, #d6336c);
+    color: #fff; font-size: 30px; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 18px rgba(214,51,108,.35); }
+  .a .navbar { background: #fff; border-top: 1px solid #f0e2d9; }
+  .a-home { background: linear-gradient(160deg, #ffd8c2, #f7a7c0 60%, #c9b6ff); }
+  .wa { background: #fff; border-radius: 26px; padding: 12px; color: #2b2420; box-shadow: 0 6px 16px rgba(0,0,0,.12); }
+  .wa .btn { width: 40px; height: 40px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 19px; }
+
+  /* ===== B: Midnight Rings ===== */
+  .b { background: #0d1020; color: #eef0ff; }
+  .b .title { padding: 10px 20px 0; font-size: 13px; color: #8f95c2; letter-spacing: .08em; text-transform: uppercase; }
+  .b .big { padding: 0 20px; font-size: 26px; font-weight: 800; }
+  .b .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 20px; font-size: 12px; }
+  .b .legend div { background: #171b33; border-radius: 16px; padding: 10px; }
+  .b .legend b { display: block; font-size: 17px; margin-top: 2px; }
+  .b .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .b .list { margin: 14px 20px; font-size: 13px; }
+  .b .list div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #222846; }
+  .b .list span:last-child { color: #8f95c2; }
+  .b .navbar { background: #12162b; color: #cfd3ff; }
+  .b .capture { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); width: 66px; height: 66px; border-radius: 50%; background: #ff5c8a;
+    display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 0 0 6px #0d1020, 0 0 24px rgba(255,92,138,.6); }
+  .b-home { background: radial-gradient(circle at 30% 20%, #2b2f6b, #070914 70%); }
+  .wb { background: rgba(13,16,32,.82); border-radius: 26px; padding: 12px; color: #eef0ff; backdrop-filter: blur(8px); }
+
+  /* ===== C: Snap Journal ===== */
+  .c { background: #f4f6ef; color: #1f2a1c; }
+  .c .hello { padding: 10px 18px 0; font-size: 13px; color: #5d6b55; }
+  .c .pill { margin: 6px 18px 0; display: inline-flex; gap: 8px; align-items: baseline; background: #1f2a1c; color: #f4f6ef; border-radius: 999px; padding: 8px 16px; }
+  .c .pill b { font-size: 20px; }
+  .c .chips { display: flex; gap: 6px; padding: 10px 18px 4px; font-size: 11px; }
+  .c .chips span { background: #fff; border-radius: 999px; padding: 5px 10px; border: 1px solid #dfe5d6; }
+  .c .feed { padding: 4px 14px; display: grid; gap: 10px; }
+  .c .post { background: #fff; border-radius: 22px; overflow: hidden; border: 1px solid #e4e9dc; }
+  .c .post .img { height: 112px; display: flex; align-items: center; justify-content: center; font-size: 52px; }
+  .c .post .meta { padding: 8px 12px 10px; font-size: 12px; display: flex; justify-content: space-between; }
+  .c .post .meta b { display: block; font-size: 14px; }
+  .c .post .meta span { color: #5d6b55; text-align: right; }
+  .c .camera { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: 178px; height: 60px; border-radius: 30px; background: #2f9e44; color: #fff;
+    font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; box-shadow: 0 10px 24px rgba(47,158,68,.4); }
+  .c-home { background: linear-gradient(170deg, #c9e4b7, #8fbf86 55%, #50724a); }
+  .wc { background: #fbfcf8; border-radius: 26px; overflow: hidden; color: #1f2a1c; box-shadow: 0 6px 16px rgba(0,0,0,.15); }
+
+  /* ===== D: Coach ===== */
+  .d { background: #f7f8fa; color: #16191d; }
+  .d .top { padding: 10px 18px 0; display: flex; justify-content: space-between; font-size: 13px; color: #5b6470; }
+  .d .nums { display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px 18px 0; gap: 4px; }
+  .d .nums div { font-size: 11px; color: #5b6470; } .d .nums b { display: block; font-size: 24px; color: #16191d; font-variant-numeric: tabular-nums; }
+  .d .section { margin: 12px 14px 0; background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 12px; }
+  .d .section h4 { margin: 0 0 8px; font-size: 12px; color: #5b6470; text-transform: uppercase; letter-spacing: .06em; }
+  .d .row { display: grid; grid-template-columns: 62px 1fr 64px; align-items: center; gap: 8px; font-size: 12px; margin: 7px 0; }
+  .d .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .d .chart { display: flex; align-items: flex-end; gap: 8px; height: 74px; }
+  .d .chart div { flex: 1; background: #0ca678; border-radius: 6px 6px 2px 2px; position: relative; }
+  .d .chart div.over { background: #e03131; }
+  .d .chart div.today { background: repeating-linear-gradient(45deg, #0ca678, #0ca678 4px, #63e6be 4px, #63e6be 8px); }
+  .d .days { display: flex; gap: 8px; font-size: 10px; color: #5b6470; } .d .days span { flex: 1; text-align: center; }
+  .d table { width: 100%; font-size: 11px; border-collapse: collapse; }
+  .d td { padding: 5px 0; border-top: 1px solid #eef0f2; } .d td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+  .d .navbar { background: #fff; border-top: 1px solid #e3e6ea; }
+  .d .fab { position: absolute; right: 16px; bottom: 76px; height: 52px; padding: 0 18px; border-radius: 16px; background: #16191d; color: #fff; display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .d-home { background: linear-gradient(180deg, #dfe6ee, #a9b6c4); }
+  .wd { background: #fff; border-radius: 22px; padding: 12px 14px; color: #16191d; box-shadow: 0 6px 16px rgba(0,0,0,.12); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>PlateLog for Android: four design directions</h1>
+<p class="lead">Same features in every direction (photo with note, barcode, describe, quick add, goals for kcal + macros,
+water, weight, sync with the PlateLog server). They differ in look and in what the first screen puts first.
+Each shows the main screen and a home-screen widget set (2x2 and 4x2, resizable). Sample data.</p>
+
+<!-- ======================= A ======================= -->
+<section class="option" id="a">
+  <header><b>A · Coral Pop</b><span>continuity with the current web app</span></header>
+  <p>Warm cream and coral, pastel tiles per nutrient, one big "kcal left" ring. Familiar from the web app, friendly
+  and colourful. Bottom navigation with a floating camera button. Widgets repeat the ring and give one-tap camera,
+  barcode and water.</p>
+  <div class="board">
+    <div>
+      <div class="phone a">
+        <div class="status"><span>12:41</span><span>5G ▮▮▮ 82%</span></div>
+        <div class="screen">
+          <div class="title"><span>‹</span><span>Today</span><span>›</span></div>
+          <div class="week"><span>M<br>15</span><span>T<br>16</span><span>W<br>17</span><span class="on">T<br>18</span><span>F<br>19</span><span>S<br>20</span><span>S<br>21</span></div>
+          <div class="card">
+            <div style="display:flex;align-items:center;gap:14px">
+              <div class="ringwrap"><div class="ring" style="--p:64;--size:124px;--c:#e8590c"></div>
+                <div class="center"><b style="font-size:24px">724</b><br><small style="color:#6f625a">kcal left</small></div></div>
+              <div style="font-size:12px;color:#6f625a">Eaten<br><b style="font-size:16px;color:#2b2420">1,276</b> kcal<br><br>Goal<br><b style="font-size:16px;color:#2b2420">2,000</b> kcal
+                <div style="margin-top:8px;background:#ffe8d9;border-radius:99px;padding:3px 8px;font-weight:700;color:#2b2420">🔥 6-day streak</div></div>
+            </div>
+            <div class="macros">
+              <div class="macro tile-c">🍞 Carbs<b>140<small>/210g</small></b><div class="bar"><div style="width:67%"></div></div></div>
+              <div class="macro tile-p">🥩 Protein<b>98<small>/150g</small></b><div class="bar"><div style="width:65%"></div></div></div>
+              <div class="macro tile-f">🧀 Fat<b>41<small>/62g</small></b><div class="bar"><div style="width:66%"></div></div></div>
+            </div>
+          </div>
+          <div class="card" style="background:#e7f0ff;color:#1864ab;padding:10px 14px;font-weight:700;font-size:13px">💧 5 / 8 glasses <span style="float:right">＋</span></div>
+          <div class="card">
+            <div class="food"><span class="t">08:40</span><span class="n">Protein milk<small>Protein 40 g · Carbs 13 g · Fat 2.5 g</small></span><b>230</b></div>
+            <div class="food"><span class="t">12:15</span><span class="n">Khao man gai<small>Protein 28 g · Carbs 75 g · Fat 20 g</small></span><b>596</b></div>
+            <div class="food"><span class="t">15:30</span><span class="n">Thai iced tea<small>Protein 3 g · Carbs 38 g · Fat 6 g</small></span><b>220</b></div>
+          </div>
+          <div class="fab">📷</div>
+          <div class="navbar"><div class="on"><i>🏠</i>Today</div><div><i>📅</i>History</div><div><i>📈</i>Progress</div><div><i>⚙️</i>Settings</div></div>
+        </div>
+      </div>
+      <p class="caption">Main screen</p>
+    </div>
+    <div>
+      <div class="homescreen a-home">
+        <div class="w2x2 wa" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">
+          <div class="ringwrap"><div class="ring" style="--p:64;--size:92px;--w:10px"></div><div class="center"><b style="font-size:20px">724</b><br><small style="font-size:10px">kcal left</small></div></div>
+          <div style="display:flex;gap:6px"><div class="btn" style="background:#ffe8d9">📷</div><div class="btn" style="background:#e7f0ff">💧</div></div>
+        </div>
+        <div class="appicon"><div>📞</div>Phone</div><div class="appicon"><div>💬</div>Chat</div>
+        <div class="appicon"><div>🗺️</div>Maps</div><div class="appicon"><div>🎵</div>Music</div>
+        <div class="w4x2 wa" style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
+          <div class="ringwrap"><div class="ring" style="--p:64;--size:104px;--w:11px"></div><div class="center"><b style="font-size:21px">724</b><br><small style="font-size:10px">kcal left</small></div></div>
+          <div style="font-size:11px;font-weight:700">
+            <div style="color:#8a5a00">Carbs 140/210 g<div class="bar" style="margin:3px 0 6px"><div style="width:67%;background:#f59f00"></div></div></div>
+            <div style="color:#a61e4d">Protein 98/150 g<div class="bar" style="margin:3px 0 6px"><div style="width:65%;background:#e64980"></div></div></div>
+            <div style="color:#7a5d00">Fat 41/62 g<div class="bar" style="margin:3px 0 8px"><div style="width:66%;background:#fab005"></div></div></div>
+            <div style="display:flex;gap:6px"><div class="btn" style="background:#ffe8d9">📷</div><div class="btn" style="background:#dff1ff">▥</div><div class="btn" style="background:#e7f0ff">💧</div></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">Widgets: 2x2 ring + camera/water, 4x2 ring + macros + camera/barcode/water</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= B ======================= -->
+<section class="option" id="b">
+  <header><b>B · Midnight Rings</b><span>dark, glanceable, one look tells the whole day</span></header>
+  <p>Dark-first with four concentric rings: calories outside, then protein, carbs and fat. Numbers are secondary;
+  you read the day at a glance. A glowing round capture button sits in the middle of the bottom bar. The widget is
+  the rings themselves, which work well on dark or photo wallpapers.</p>
+  <div class="board">
+    <div>
+      <div class="phone b">
+        <div class="status"><span>12:41</span><span>5G ▮▮▮ 82%</span></div>
+        <div class="screen">
+          <div class="title">Thursday 18 Dec</div>
+          <div class="big">724 kcal left</div>
+          <div style="display:flex;justify-content:center;margin:12px 0 14px">
+            <div class="ringwrap" style="width:220px;height:220px">
+              <div class="ring" style="--p:64;--size:220px;--w:16px;--c:#ff5c8a;--t:#25294a"></div>
+              <div class="ring" style="--p:65;--size:180px;--w:16px;--c:#b197fc;--t:#25294a"></div>
+              <div class="ring" style="--p:67;--size:140px;--w:16px;--c:#ffd43b;--t:#25294a"></div>
+              <div class="ring" style="--p:66;--size:100px;--w:16px;--c:#4dabf7;--t:#25294a"></div>
+              <div class="center" style="font-size:12px;color:#8f95c2">1,276<br>of 2,000</div>
+            </div>
+          </div>
+          <div class="legend">
+            <div><span class="dot" style="background:#ff5c8a"></span>Calories<b>1,276 / 2,000</b></div>
+            <div><span class="dot" style="background:#b197fc"></span>Protein<b>98 / 150 g</b></div>
+            <div><span class="dot" style="background:#ffd43b"></span>Carbs<b>140 / 210 g</b></div>
+            <div><span class="dot" style="background:#4dabf7"></span>Fat<b>41 / 62 g</b></div>
+          </div>
+          <div class="list">
+            <div><span>08:40 Protein milk</span><span>230</span></div>
+            <div><span>12:15 Khao man gai</span><span>596</span></div>
+          </div>
+          <div class="navbar"><div class="on"><i>◎</i>Today</div><div><i>☰</i>Diary</div><div style="width:66px"></div><div><i>⌁</i>Trends</div><div><i>⚙</i>More</div></div>
+          <div class="capture">📷</div>
+        </div>
+      </div>
+      <p class="caption">Main screen</p>
+    </div>
+    <div>
+      <div class="homescreen b-home">
+        <div class="w2x2 wb" style="display:flex;align-items:center;justify-content:center">
+          <div class="ringwrap" style="width:120px;height:120px">
+            <div class="ring" style="--p:64;--size:120px;--w:9px;--c:#ff5c8a;--t:#25294a"></div>
+            <div class="ring" style="--p:65;--size:98px;--w:9px;--c:#b197fc;--t:#25294a"></div>
+            <div class="ring" style="--p:67;--size:76px;--w:9px;--c:#ffd43b;--t:#25294a"></div>
+            <div class="ring" style="--p:66;--size:54px;--w:9px;--c:#4dabf7;--t:#25294a"></div>
+            <div class="center" style="font-size:11px;font-weight:800">724</div>
+          </div>
+        </div>
+        <div class="appicon"><div>📞</div>Phone</div><div class="appicon"><div>💬</div>Chat</div>
+        <div class="appicon"><div>🗺️</div>Maps</div><div class="appicon"><div>🎵</div>Music</div>
+        <div class="w4x2 wb" style="display:flex;align-items:center;gap:14px">
+          <div class="ringwrap" style="width:110px;height:110px">
+            <div class="ring" style="--p:64;--size:110px;--w:9px;--c:#ff5c8a;--t:#25294a"></div>
+            <div class="ring" style="--p:65;--size:88px;--w:9px;--c:#b197fc;--t:#25294a"></div>
+            <div class="ring" style="--p:67;--size:66px;--w:9px;--c:#ffd43b;--t:#25294a"></div>
+            <div class="ring" style="--p:66;--size:44px;--w:9px;--c:#4dabf7;--t:#25294a"></div>
+          </div>
+          <div style="flex:1;font-size:12px;line-height:1.7">
+            <b style="font-size:18px">724 kcal left</b><br>
+            <span style="color:#b197fc">● 52 g protein to go</span><br>
+            <span style="color:#8f95c2">Last: Thai iced tea · 15:30</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="width:44px;height:44px;border-radius:50%;background:#ff5c8a;display:flex;align-items:center;justify-content:center;font-size:20px">📷</div>
+            <div style="width:44px;height:44px;border-radius:50%;background:#25294a;display:flex;align-items:center;justify-content:center;font-size:18px">▥</div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">Widgets: 2x2 rings only, 4x2 rings + what is left + camera/barcode</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= C ======================= -->
+<section class="option" id="c">
+  <header><b>C · Snap Journal</b><span>camera first, your day as a photo feed</span></header>
+  <p>The app opens on a feed of today's meal photos, newest first, like a food journal. One wide "Snap a meal" button
+  is always in reach; barcode and describe are a swipe away. Goals stay small at the top. Colours follow the phone's
+  Material You palette (shown here in green). The widget is a big camera button that opens the camera straight away.</p>
+  <div class="board">
+    <div>
+      <div class="phone c">
+        <div class="status"><span>12:41</span><span>5G ▮▮▮ 82%</span></div>
+        <div class="screen">
+          <div class="hello">Thursday · good afternoon</div>
+          <div class="pill"><b>724</b> kcal left</div>
+          <div class="chips"><span>Protein 98/150</span><span>Carbs 140/210</span><span>Fat 41/62</span><span>💧 5/8</span></div>
+          <div class="feed">
+            <div class="post"><div class="img" style="background:linear-gradient(135deg,#ffe8cc,#ffc078)">🧋</div>
+              <div class="meta"><div><b>Thai iced tea</b>15:30 · photo</div><span><b>220</b>kcal</span></div></div>
+            <div class="post"><div class="img" style="background:linear-gradient(135deg,#fff3bf,#ffd43b)">🍗</div>
+              <div class="meta"><div><b>Khao man gai</b>12:15 · photo + note "less rice"</div><span><b>596</b>kcal</span></div></div>
+            <div class="post"><div class="img" style="background:linear-gradient(135deg,#e7f5ff,#a5d8ff)">🥛</div>
+              <div class="meta"><div><b>Protein milk</b>08:40 · barcode</div><span><b>230</b>kcal</span></div></div>
+          </div>
+          <div class="camera">📷 Snap a meal</div>
+        </div>
+      </div>
+      <p class="caption">Main screen</p>
+    </div>
+    <div>
+      <div class="homescreen c-home">
+        <div class="w2x2 wc" style="display:flex;flex-direction:column">
+          <div style="flex:1;background:#2f9e44;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:34px">📷<span style="font-size:12px;font-weight:700">Snap a meal</span></div>
+          <div style="padding:8px 12px;font-size:12px"><b>724</b> kcal left</div>
+        </div>
+        <div class="appicon"><div>📞</div>Phone</div><div class="appicon"><div>💬</div>Chat</div>
+        <div class="appicon"><div>🗺️</div>Maps</div><div class="appicon"><div>🎵</div>Music</div>
+        <div class="w4x2 wc" style="display:grid;grid-template-columns:120px 1fr">
+          <div style="background:linear-gradient(135deg,#ffe8cc,#ffc078);display:flex;align-items:center;justify-content:center;font-size:54px">🧋</div>
+          <div style="padding:12px;display:flex;flex-direction:column;justify-content:space-between">
+            <div style="font-size:12px;color:#5d6b55">Last meal · 15:30<br><b style="font-size:15px;color:#1f2a1c">Thai iced tea, 220 kcal</b></div>
+            <div style="font-size:12px"><b style="font-size:17px">724</b> kcal left today</div>
+            <div style="display:flex;gap:8px"><div style="flex:1;height:38px;border-radius:19px;background:#2f9e44;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">📷 Snap</div>
+              <div style="width:38px;height:38px;border-radius:19px;background:#e4e9dc;display:flex;align-items:center;justify-content:center">▥</div></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">Widgets: 2x2 one-tap camera, 4x2 last meal + camera/barcode</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= D ======================= -->
+<section class="option" id="d">
+  <header><b>D · Coach</b><span>numbers and trends for training goals</span></header>
+  <p>Calm and data-dense, for hitting protein and staying in a deficit. Exact numbers, a protein-first progress list,
+  a 7-day calorie chart and a compact food table. Single teal accent, red only when over. The widget is text-first
+  and small, readable at a glance on any wallpaper.</p>
+  <div class="board">
+    <div>
+      <div class="phone d">
+        <div class="status"><span>12:41</span><span>5G ▮▮▮ 82%</span></div>
+        <div class="screen">
+          <div class="top"><span>Thu 18 Dec</span><span>Goal: lose 0.5 kg/wk</span></div>
+          <div class="nums"><div>Left<b>724</b></div><div>Eaten<b>1,276</b></div><div>Goal<b>2,000</b></div></div>
+          <div class="section"><h4>Today</h4>
+            <div class="row"><span>Protein</span><div class="bar"><div style="width:65%;background:#0ca678"></div></div><span>98/150 g</span></div>
+            <div class="row"><span>Carbs</span><div class="bar"><div style="width:67%;background:#0ca678"></div></div><span>140/210 g</span></div>
+            <div class="row"><span>Fat</span><div class="bar"><div style="width:66%;background:#0ca678"></div></div><span>41/62 g</span></div>
+            <div class="row"><span>Water</span><div class="bar"><div style="width:62%;background:#339af0"></div></div><span>5/8</span></div>
+          </div>
+          <div class="section"><h4>Last 7 days · kcal</h4>
+            <div class="chart"><div style="height:82%"></div><div style="height:95%"></div><div class="over" style="height:100%"></div><div style="height:78%"></div><div style="height:88%"></div><div style="height:90%"></div><div class="today" style="height:58%"></div></div>
+            <div class="days"><span>F</span><span>S</span><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span></div>
+          </div>
+          <div class="section"><h4>Food</h4>
+            <table><tr><td style="color:#5b6470">Time · food</td><td style="color:#5b6470">kcal</td><td style="color:#5b6470">Protein</td></tr><tr><td>08:40 Protein milk</td><td>230</td><td>40 g</td></tr><tr><td>12:15 Khao man gai</td><td>596</td><td>28 g</td></tr><tr><td>15:30 Thai iced tea</td><td>220</td><td>3 g</td></tr></table>
+          </div>
+          <div class="fab">＋ Log food</div>
+          <div class="navbar"><div class="on"><i>▦</i>Today</div><div><i>☰</i>Log</div><div><i>📈</i>Trends</div><div><i>⚙</i>Settings</div></div>
+        </div>
+      </div>
+      <p class="caption">Main screen</p>
+    </div>
+    <div>
+      <div class="homescreen d-home">
+        <div class="w2x2 wd" style="display:flex;flex-direction:column;justify-content:space-between">
+          <div style="font-size:11px;color:#5b6470">PlateLog · left</div>
+          <div><b style="font-size:34px">724</b> <span style="font-size:12px">kcal</span></div>
+          <div style="font-size:12px">Protein <b>52 g</b> to go</div>
+          <div class="bar"><div style="width:65%;background:#0ca678"></div></div>
+        </div>
+        <div class="appicon"><div>📞</div>Phone</div><div class="appicon"><div>💬</div>Chat</div>
+        <div class="appicon"><div>🗺️</div>Maps</div><div class="appicon"><div>🎵</div>Music</div>
+        <div class="w4x2 wd" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center">
+          <div style="font-size:11px;line-height:1.6;white-space:nowrap">
+            <div style="color:#5b6470">Today</div>
+            <b style="font-size:24px">724</b> kcal left<br>
+            Protein 98/150 g<br>Carbs 140/210 g<br>Fat 41/62 g · 💧 5/8
+          </div>
+          <div>
+            <div class="chart" style="display:flex;align-items:flex-end;gap:5px;height:70px">
+              <div style="flex:1;height:82%;background:#0ca678;border-radius:4px"></div><div style="flex:1;height:95%;background:#0ca678;border-radius:4px"></div>
+              <div style="flex:1;height:100%;background:#e03131;border-radius:4px"></div><div style="flex:1;height:78%;background:#0ca678;border-radius:4px"></div>
+              <div style="flex:1;height:88%;background:#0ca678;border-radius:4px"></div><div style="flex:1;height:90%;background:#0ca678;border-radius:4px"></div>
+              <div style="flex:1;height:58%;background:#63e6be;border-radius:4px"></div>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:8px"><div style="flex:1;height:32px;border-radius:10px;background:#16191d;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">＋ Log</div><div style="width:32px;height:32px;border-radius:10px;background:#e3e6ea;display:flex;align-items:center;justify-content:center">▥</div></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">Widgets: 2x2 numbers, 4x2 numbers + 7-day chart + log/barcode</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  // ?option=a shows a single direction (used to render the PNGs for the README).
+  const only = new URLSearchParams(location.search).get('option')
+  if (only) {
+    document.querySelectorAll('.option').forEach((s) => { if (s.id !== only) s.remove() })
+    document.querySelectorAll('h1, .lead').forEach((e) => e.remove())
+    document.body.style.padding = '0'
+    document.body.style.background = '#fff'
+    document.body.style.width = 'fit-content'
+    document.querySelector('.option').style.margin = '0'
+  }
+</script>
+</body>
+</html>
