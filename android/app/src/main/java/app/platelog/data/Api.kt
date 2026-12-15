@@ -95,9 +95,17 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
     }
 
     /** Estimates a meal with the server's AI (POST /api/ai; the AI key stays on the server). Throws with a readable message. */
-    suspend fun estimateMeal(images: List<String>, text: String): MealEstimate {
+    suspend fun estimateMeal(images: List<String>, text: String): MealEstimate = MealAi.parse(ai(MealAi.request(images, text)))
+
+    /** Meal ideas for what is left today. */
+    suspend fun mealIdeas(left: Nutrients): MealEstimate = MealAi.parse(ai(MealAi.ideasRequest(left)))
+
+    /** Reads a nutrition label photo; null when no table was readable. */
+    suspend fun readLabel(image: String, code: String): Product? = MealAi.parseLabel(ai(MealAi.labelRequest(image)), code)
+
+    private suspend fun ai(body: JSONObject): JSONObject {
         val r = try {
-            call("POST", "ai", MealAi.request(images, text).toString(), timeoutMs = 180_000)
+            call("POST", "ai", body.toString(), timeoutMs = 180_000)
         } catch (e: IOException) {
             throw IOException("Cannot reach the PlateLog server (${e.message}). Is Tailscale on?", e)
         }
@@ -107,7 +115,7 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
             throw IOException("AI error ${r.status}: ${msg?.ifEmpty { null } ?: "no details"}")
         }
         val answer = MealAi.answerText(JSONObject(r.text))
-        return MealAi.parse(runCatching { JSONObject(answer) }.getOrElse { throw IOException("The AI answer was not valid JSON. Try again.") })
+        return runCatching { JSONObject(answer) }.getOrElse { throw IOException("The AI answer was not valid JSON. Try again.") }
     }
 
     override suspend fun send(op: Op): Int = try {

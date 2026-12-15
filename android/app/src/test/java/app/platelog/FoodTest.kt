@@ -50,4 +50,25 @@ class FoodTest {
         assertEquals(6.4, n.protein, 0.01)
         assertEquals(200.0, n.sodium!!, 0.01)
     }
+
+    @Test fun labelPerServingIsScaledTo100g() {
+        val raw = JSONObject("""{"found":true,"name":"Soy milk","brand":"Lactasoy","basis":"per_serving","serving_g":250,"package_g":250,
+            "kcal":120,"protein_g":5,"carbs_g":15,"fat_g":4,"sugar_g":null,"fiber_g":null,"sodium_mg":90}""")
+        val p = MealAi.parseLabel(raw, "")!!
+        assertEquals(48.0, p.per100!!.kcal, 0.01)
+        assertEquals(250.0, p.defaultGrams(), 0.0)
+        assertEquals(120.0, p.nutrientsFor(250.0)!!.kcal, 0.01)
+        assertNull(MealAi.parseLabel(JSONObject("""{"found":false,"name":"","brand":""}"""), ""))
+    }
+
+    @Test fun searchResultBrandsAreAnArray() {
+        val p = OpenFoodFacts.toProduct(JSONObject("""{"code":"8850267112143","product_name":"Lactasoy Soymilk","brands":["xx:Lactasoy","xx:other"],
+            "nutriments":{"energy-kcal_100g":56.7}}"""), "8850267112143")
+        assertEquals("Lactasoy", p.brand)
+        assertEquals("Lactasoy Soymilk", p.displayName()) // brand not repeated
+    }
+
+    @Test fun searchEscapesLuceneOperators() {
+        assertEquals("""milk \(uht\) and tea""", OpenFoodFacts.escapeLucene("milk (uht) AND tea"))
+    }
 }

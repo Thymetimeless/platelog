@@ -54,12 +54,76 @@ Rules:
         } else {
             "Estimate this meal the user ate: \"${text.take(1000)}\""
         }
+        return gemini(images, "$MEAL_PROMPT\n\n$context", MEAL_SCHEMA)
+    }
+
+    /** A generateContent body: images, then the prompt, with a JSON schema for the answer. */
+    fun gemini(images: List<String>, prompt: String, schema: JSONObject): JSONObject {
         val parts = JSONArray()
         images.forEach { parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", it))) }
-        parts.put(JSONObject().put("text", "$MEAL_PROMPT\n\n$context")) // text after the images, as Gemini's docs advise
+        parts.put(JSONObject().put("text", prompt)) // text after the images, as Gemini's docs advise
         return JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", MEAL_SCHEMA))
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", schema))
+    }
+
+    /** Meal ideas that fit what is left of today's goals (web app: suggestMeals). */
+    fun ideasRequest(left: Nutrients): JSONObject {
+        fun r(v: Double) = Math.round(v.coerceAtLeast(0.0))
+        val prompt = """You are a registered dietitian in Thailand. Suggest 4 different meal options the user could eat next.
+What is left of today's targets: ${r(left.kcal)} kcal, ${r(left.protein)} g protein, ${r(left.carbs)} g carbohydrate, ${r(left.fat)} g fat.
+Rules:
+- Each item is ONE complete option (a single dish or a set meal), not part of a combined meal.
+- Prefer food that is easy to get in Thailand: street food, 7-Eleven ready meals, food courts, simple home cooking.
+- Each option should fit within the remaining calories and help reach the remaining protein first.
+- If almost nothing is left, suggest light, low-calorie options.
+- Nutrient values are for the whole portion (grams). Sodium in milligrams.
+- Keep each name short (at most 6 words). In notes, one sentence on why these fit.
+- Write names and notes in English."""
+        return gemini(emptyList(), prompt, MEAL_SCHEMA)
+    }
+
+    private val LABEL_PROMPT = """Read the nutrition facts table on this food package (the label may be in Thai or English).
+Rules:
+- basis: "per_100g" if the table has a per 100 g or per 100 ml column, otherwise "per_serving". Report the values of that column.
+- serving_g: grams or millilitres in one serving as printed on the label, or null.
+- package_g: net weight or volume of the whole package if visible, or null.
+- kcal: energy in kcal. If only kJ is printed, divide by 4.184.
+- sodium_mg in milligrams. If only salt is printed, sodium_mg = salt in grams / 2.5 * 1000.
+- Use null for values that are not printed; never guess label values.
+- name and brand: the product name and brand in the language printed on the pack, or "" if not visible.
+- found: false if there is no readable nutrition table in the photo."""
+
+    private val LABEL_SCHEMA: JSONObject by lazy {
+        val num = JSONObject().put("type", "number")
+        val nullable = JSONObject().put("type", JSONArray(listOf("number", "null")))
+        val str = JSONObject().put("type", "string")
+        val props = JSONObject()
+            .put("found", JSONObject().put("type", "boolean").put("description", "false if no readable nutrition table"))
+            .put("name", str).put("brand", str)
+            .put("basis", JSONObject().put("type", "string").put("enum", JSONArray(listOf("per_100g", "per_serving"))))
+            .put("serving_g", nullable).put("package_g", nullable)
+            .put("kcal", num).put("protein_g", num).put("carbs_g", num).put("fat_g", num)
+            .put("sugar_g", nullable).put("fiber_g", nullable).put("sodium_mg", nullable)
+        val required = listOf("found", "name", "brand", "basis", "serving_g", "package_g", "kcal", "protein_g", "carbs_g", "fat_g", "sugar_g", "fiber_g", "sodium_mg")
+        JSONObject().put("type", "object").put("properties", props).put("required", JSONArray(required)).put("additionalProperties", false)
+    }
+
+    fun labelRequest(image: String): JSONObject = gemini(listOf(image), LABEL_PROMPT, LABEL_SCHEMA)
+
+    /** The label as a product (web app: parseLabel). Null when no nutrition table was readable. */
+    fun parseLabel(raw: JSONObject, code: String): Product? {
+        fun opt(k: String) = if (raw.isNull(k)) null else raw.optDouble(k).takeIf { it.isFinite() && it >= 0 }
+        val name = raw.optString("name").trim().take(80)
+        val brand = raw.optString("brand").trim().take(80).ifEmpty { null }
+        if (!raw.optBoolean("found")) return null
+        val values = Nutrients(opt("kcal") ?: 0.0, opt("protein_g") ?: 0.0, opt("carbs_g") ?: 0.0, opt("fat_g") ?: 0.0,
+            opt("sugar_g"), opt("fiber_g"), opt("sodium_mg"))
+        val serving = opt("serving_g")?.takeIf { it > 0 }
+        val pack = opt("package_g")?.takeIf { it > 0 }
+        val per100 = if (raw.optString("basis") == "per_100g") values else serving?.let { values.scale(100 / it) }
+        val perServing = if (raw.optString("basis") == "per_serving") values else if (serving != null && per100 != null) per100.scale(serving / 100) else null
+        return Product(code, name.ifEmpty { "Packaged food" }, brand, per100, perServing, serving, pack)
     }
 
     /** Gemini's answer -> the model's JSON text, or an error message the screen can show. */
@@ -145,7 +209,7 @@ data class Product(
     fun nutrientsFor(grams: Double): Nutrients? =
         per100?.scale(grams / 100) ?: if (perServing != null && servingGrams != null) perServing.scale(grams / servingGrams) else perServing
 
-    fun displayName() = listOfNotNull(brand, name).joinToString(" ")
+    fun displayName() = if (brand == null || name.contains(brand, ignoreCase = true)) name else "$brand $name"
 }
 
 fun Nutrients.scale(f: Double) = Nutrients(kcal * f, protein * f, carbs * f, fat * f, sugar?.times(f), fiber?.times(f), sodium?.times(f))
@@ -168,32 +232,50 @@ object OpenFoodFacts {
                 n(m, "sugars$sfx"), n(m, "fiber$sfx"), sodiumG?.times(1000))
         }
         val name = listOf("product_name", "product_name_en", "product_name_th").map { p.optString(it).trim() }.firstOrNull { it.isNotEmpty() }
-        val brand = p.optString("brands").split(",").first().replace(Regex("^[a-z]{2}:"), "").trim().ifEmpty { null }
+        // Product API: "7-11, EZYBAKE"; search API: ["xx:7-11", "xx:EZYBAKE"]
+        val firstBrand = p.optJSONArray("brands")?.optString(0) ?: p.optString("brands").split(",").first()
+        val brand = firstBrand.replace(Regex("^[a-z]{2}:"), "").trim().ifEmpty { null }
         return Product(p.optString("code").ifEmpty { code }, name ?: "Product $code", brand, nutrients("_100g"), nutrients("_serving"),
             n(p, "serving_quantity")?.takeIf { it > 0 }, n(p, "product_quantity")?.takeIf { it > 0 })
+    }
+
+    /** search-a-licious parses q as Lucene: escape operators so input like "(" or "brand:" cannot cause a 400. */
+    fun escapeLucene(s: String) = s.replace(Regex("""[+\-!(){}\[\]^"~*?:\\/&|]"""), """\\$0""")
+        .replace(Regex("""\b(AND|OR|NOT)\b""")) { it.value.lowercase() }
+
+    /** Packaged foods by name (the old /cgi/search.pl needs a login; search-a-licious is public). */
+    suspend fun search(query: String): List<Product> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(escapeLucene(query.trim()), "UTF-8")
+        // No extra query params: search-a-licious rejects unknown ones with 422.
+        val data = get("https://search.openfoodfacts.org/search?q=$q&page_size=24&langs=en,th&fields=$FIELDS") ?: return@withContext emptyList()
+        val hits = data.optJSONArray("hits") ?: return@withContext emptyList()
+        (0 until hits.length()).mapNotNull { hits.optJSONObject(it) }.filter { it.optString("code").isNotEmpty() }
+            .map { toProduct(it, it.optString("code")) }
+    }
+
+    private fun get(url: String): JSONObject? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
+            conn.setRequestProperty("User-Agent", "PlateLog/1.0 (open-source Android app)")
+            return when (conn.responseCode) {
+                404 -> null
+                429, 503 -> throw IOException("Open Food Facts is busy. Wait a minute and try again.")
+                200 -> JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                else -> throw IOException("Open Food Facts answered ${conn.responseCode}.")
+            }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     /** Null when the barcode is unknown. Throws IOException when offline or rate limited. */
     suspend fun lookup(code: String): Product? = withContext(Dispatchers.IO) {
         if (!Regex("""^\d{8,14}$""").matches(code)) return@withContext null
         // v3.4 is pinned on purpose: v3.5+ replace the flat `nutriments` object with a new `nutrition` shape.
-        val conn = URL("https://world.openfoodfacts.org/api/v3.4/product/$code?fields=$FIELDS").openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 15_000
-            conn.setRequestProperty("User-Agent", "PlateLog/1.0 (open-source Android app)")
-            when (conn.responseCode) {
-                404 -> null
-                429, 503 -> throw IOException("Open Food Facts is busy. Wait a minute and try again.")
-                200 -> {
-                    val data = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    val p = data.optJSONObject("product")
-                    if (p == null || data.optString("status") == "failure") null else toProduct(p, code)
-                }
-                else -> throw IOException("Open Food Facts answered ${conn.responseCode}.")
-            }
-        } finally {
-            conn.disconnect()
-        }
+        val data = get("https://world.openfoodfacts.org/api/v3.4/product/$code?fields=$FIELDS") ?: return@withContext null
+        val p = data.optJSONObject("product")
+        if (p == null || data.optString("status") == "failure") null else toProduct(p, code)
     }
 }

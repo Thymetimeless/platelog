@@ -85,6 +85,42 @@ class Repo(private val disk: Disk, private val remote: Remote, private val onSig
         queue(Op("PUT", "kv/water", doc))
     }
 
+    // ---------- favorites, recent foods and weight (same documents as the web app) ----------
+    fun favorites(): List<Favorite> = synchronized(lock) { kv.optJSONArray("favorites").objects().mapNotNull(Favorite::from) }
+
+    /** Foods logged before, newest first, one per name and calories (the web app's sameFood rule). */
+    fun recentFoods(limit: Int = 30): List<Entry> =
+        entries().sortedWith(compareByDescending<Entry> { it.date }.thenByDescending { it.time })
+            .distinctBy { it.name to Math.round(it.nutrients.kcal) }.take(limit)
+
+    fun isFavorite(name: String, kcal: Double) = favorites().any { it.name == name && Math.round(it.nutrients.kcal) == Math.round(kcal) }
+
+    fun addFavorite(f: Favorite) {
+        if (isFavorite(f.name, f.nutrients.kcal)) return
+        putList("favorites", listOf(f.toJson()) + favorites().map { it.toJson() })
+    }
+
+    fun removeFavorite(name: String, kcal: Double) =
+        putList("favorites", favorites().filterNot { it.name == name && Math.round(it.nutrients.kcal) == Math.round(kcal) }.map { it.toJson() })
+
+    fun weights(): List<Weight> = synchronized(lock) { kv.optJSONArray("weights").objects().mapNotNull(Weight::from).sortedBy { it.date } }
+
+    /** One record per day: saving again on the same day replaces it. */
+    fun saveWeight(date: String, kg: Double) =
+        putList("weights", (weights().filter { it.date != date } + Weight(date, kg)).sortedBy { it.date }.map { it.toJson() })
+
+    fun deleteWeight(date: String) = putList("weights", weights().filter { it.date != date }.map { it.toJson() })
+
+    private fun putList(key: String, items: List<JSONObject>) {
+        val doc = synchronized(lock) {
+            val arr = JSONArray(items)
+            kv.put(key, arr)
+            save()
+            arr.toString()
+        }
+        queue(Op("PUT", "kv/$key", doc))
+    }
+
     /** Saves goals inside the shared settings document, keeping the web app's other settings as they are. */
     fun setGoals(g: Goals) {
         val doc = synchronized(lock) {

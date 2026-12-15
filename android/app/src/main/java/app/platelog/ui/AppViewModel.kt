@@ -16,6 +16,10 @@ import android.net.Uri
 import app.platelog.data.FoodItem
 import app.platelog.data.Gtin
 import app.platelog.data.OpenFoodFacts
+import app.platelog.data.Favorite
+import app.platelog.data.MealEstimate
+import app.platelog.data.Product
+import app.platelog.data.Weight
 import app.platelog.update.Installer
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -33,7 +37,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 
-enum class Screen { Loading, Login, Today, Settings, Add, Review }
+enum class Screen { Loading, Login, Today, Settings, Add, Review, Ideas }
 
 /** A photo waiting to be analyzed: the JPEG sent to the AI and a small preview. */
 class Photo(val jpegBase64: String, val preview: Bitmap)
@@ -47,7 +51,10 @@ data class AddState(
     val notes: String = "",
     val source: String = "manual",
     val barcode: String? = null,
-    val autostart: String? = null, // "camera" or "scan" when opened from the widget
+    val autostart: String? = null, // "camera", "scan" or "label": start it as soon as the add screen opens
+    val editing: Entry? = null, // set when the review screen edits a logged entry
+    val results: List<Product>? = null, // Open Food Facts search results
+    val ideas: MealEstimate? = null,
 )
 
 data class TodayState(
@@ -59,6 +66,9 @@ data class TodayState(
     val streak: Int = 0,
     val logged: Set<String> = emptySet(),
     val pending: Int = 0,
+    val weights: List<Weight> = emptyList(),
+    val favorites: List<Favorite> = emptyList(),
+    val recent: List<Entry> = emptyList(),
 )
 
 data class UiState(
@@ -110,7 +120,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(today = TodayState(
                 day = day, entries = entries, total = entries.fold(Nutrients.ZERO) { a, e -> a + e.nutrients },
                 goals = repo.goals(), water = repo.water(day.toString()), streak = streak(logged, LocalDate.now()),
-                logged = logged, pending = repo.pending(),
+                logged = logged, pending = repo.pending(), weights = repo.weights(),
+                favorites = repo.favorites(), recent = repo.recentFoods(),
             ))
         }
         viewModelScope.launch { PlateWidget.redraw(getApplication()) } // the widget shows the same numbers
@@ -253,6 +264,94 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Review one food (a favorite, a recent food, an idea or a search result) before logging it. */
+    fun pick(item: FoodItem, source: String, barcode: String? = null, notes: String = "") {
+        setAdd { it.copy(items = listOf(item), notes = notes, source = source, barcode = barcode, error = null, editing = null) }
+        open(Screen.Review)
+    }
+
+    fun pickProduct(p: Product, source: String) {
+        val grams = p.defaultGrams()
+        val n = p.nutrientsFor(grams) ?: Nutrients.ZERO
+        pick(FoodItem(p.displayName(), grams, n), source, p.code.takeIf { Regex("""^\d{8,14}$""").matches(it) }, productNotes(p))
+    }
+
+    private fun productNotes(p: Product) =
+        listOfNotNull(p.servingGrams?.let { g -> "One serving is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
+            .joinToString(", ").replaceFirstChar { it.uppercase() }.let { if (it.isEmpty()) "" else "$it." }
+
+    fun searchOnline(query: String) = viewModelScope.launch {
+        if (query.isBlank()) return@launch
+        setAdd { it.copy(working = "Searching Open Food Facts", error = null, results = null) }
+        try {
+            val found = OpenFoodFacts.search(query).filter { it.per100 != null || it.perServing != null }
+            setAdd { it.copy(working = null, results = found, error = if (found.isEmpty()) "Nothing found for \"$query\"." else null) }
+        } catch (e: Exception) {
+            setAdd { it.copy(working = null, error = e.message ?: "Search failed.") }
+        }
+    }
+
+    /** Back to the add screen to photograph the label of a product Open Food Facts does not know. */
+    fun labelFor(code: String?) {
+        setAdd { it.copy(autostart = "label", barcode = code, items = emptyList()) }
+        open(Screen.Add)
+    }
+
+    fun readLabel(uri: Uri) = viewModelScope.launch {
+        val code = _state.value.add.barcode ?: ""
+        setAdd { it.copy(working = "Reading the label", error = null) }
+        try {
+            val photo = withContext(Dispatchers.IO) { Photos.load(getApplication(), uri) }
+            val p = api.readLabel(photo.jpegBase64, code)
+            if (p == null || (p.per100 == null && p.perServing == null)) {
+                setAdd { it.copy(working = null, error = "No nutrition table found. Take the photo straight on, close to the table.") }
+            } else {
+                setAdd { it.copy(working = null) }
+                pick(FoodItem(p.displayName(), p.defaultGrams(), p.nutrientsFor(p.defaultGrams()) ?: Nutrients.ZERO), "label",
+                    code.ifEmpty { null }, productNotes(p).ifEmpty { "Values read from the label. Check them." })
+            }
+        } catch (e: Exception) {
+            setAdd { it.copy(working = null, error = e.message ?: "Could not read the label.") }
+        }
+    }
+
+    // ---------- favorites ----------
+    fun isFavorite(name: String, kcal: Double) = repo.isFavorite(name, kcal)
+
+    fun setFavorite(item: FoodItem, on: Boolean, source: String) = change {
+        if (on) repo.addFavorite(Favorite(UUID.randomUUID().toString(), item.name.ifBlank { "Food" }, item.grams.takeIf { it > 0 }, item.nutrients, source))
+        else repo.removeFavorite(item.name, item.nutrients.kcal)
+    }
+
+    // ---------- editing a logged entry ----------
+    fun edit(e: Entry) {
+        setAdd { AddState(items = listOf(FoodItem(e.name, e.grams ?: 0.0, e.nutrients)), source = e.source, barcode = e.barcode, editing = e) }
+        open(Screen.Review)
+    }
+
+    fun deleteEditing() {
+        _state.value.add.editing?.let { e -> change { repo.deleteEntry(e.id) } }
+        _state.update { it.copy(screen = Screen.Today, add = AddState()) }
+    }
+
+    // ---------- meal ideas ----------
+    fun ideas() = viewModelScope.launch {
+        _state.update { it.copy(screen = Screen.Ideas, add = AddState(working = "Thinking of meals that fit")) }
+        val t = _state.value.today
+        val g = t.goals
+        val left = Nutrients(g.kcal - t.total.kcal, g.protein - t.total.protein, g.carbs - t.total.carbs, g.fat - t.total.fat)
+        try {
+            val est = api.mealIdeas(left)
+            setAdd { it.copy(working = null, ideas = est, error = if (est.items.isEmpty()) "No ideas came back. Try again." else null) }
+        } catch (e: Exception) {
+            setAdd { it.copy(working = null, error = e.message ?: "The AI did not answer. Try again.") }
+        }
+    }
+
+    // ---------- weight ----------
+    fun saveWeight(kg: Double) = change { repo.saveWeight(LocalDate.now().toString(), kg) }
+    fun deleteWeight(date: String) = change { repo.deleteWeight(date) }
+
     fun manual() {
         setAdd { it.copy(items = listOf(FoodItem("", 100.0, Nutrients.ZERO)), notes = "", source = "manual", barcode = null, error = null) }
         open(Screen.Review)
@@ -265,10 +364,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
         val hour = LocalTime.now().hour
         val meal = if (hour < 10) "breakfast" else if (hour < 15) "lunch" else if (hour < 21) "dinner" else "snack"
+        val edited = a.editing
         change {
-            items.forEach { f ->
-                repo.addEntry(Entry(UUID.randomUUID().toString(), day, time, f.name.ifBlank { "Food" }, f.grams.takeIf { it > 0 },
-                    f.nutrients, a.source, a.barcode, meal))
+            items.forEachIndexed { i, f ->
+                val name = f.name.ifBlank { "Food" }
+                if (edited != null && i == 0) {
+                    repo.updateEntry(edited.copy(name = name, grams = f.grams.takeIf { it > 0 }, nutrients = f.nutrients))
+                } else {
+                    // Items added while editing join the edited entry's day and time.
+                    repo.addEntry(Entry(UUID.randomUUID().toString(), edited?.date ?: day, edited?.time ?: time, name, f.grams.takeIf { it > 0 },
+                        f.nutrients, a.source, a.barcode, edited?.meal ?: meal))
+                }
             }
         }
         _state.update { it.copy(screen = Screen.Today, add = AddState()) }

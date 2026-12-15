@@ -103,6 +103,31 @@ class RepoTest {
         assertEquals(160, sent.getJSONObject("goals").getInt("protein"))
     }
 
+    @Test fun favoritesWeightsAndRecentFoods() = runTest {
+        val remote = FakeRemote()
+        val repo = Repo(MemDisk(), remote)
+        repo.addEntry(entry("a", date = "2026-12-14", kcal = 300.0))
+        repo.addEntry(entry("b", date = "2026-12-15", kcal = 300.0).copy(name = "Food a")) // same food as "a", newer
+        assertEquals(1, repo.recentFoods().size)
+        assertEquals("2026-12-15", repo.recentFoods().single().date)
+
+        val fav = app.platelog.data.Favorite("f1", "Rice", 150.0, Nutrients(200.0, 4.0, 44.0, 0.5), "manual")
+        repo.addFavorite(fav)
+        repo.addFavorite(fav.copy(id = "f2")) // same food: not added twice
+        assertEquals(1, repo.favorites().size)
+        assertTrue(repo.isFavorite("Rice", 200.4))
+        repo.removeFavorite("Rice", 200.0)
+        assertTrue(repo.favorites().isEmpty())
+
+        repo.saveWeight("2026-12-15", 70.0)
+        repo.saveWeight("2026-12-14", 70.5)
+        repo.saveWeight("2026-12-15", 69.8) // same day replaces
+        assertEquals(listOf(70.5, 69.8), repo.weights().map { it.kg })
+        repo.flush()
+        val sentWeights = remote.sent.last { it.path == "kv/weights" }
+        assertEquals(2, JSONArray(sentWeights.body).length())
+    }
+
     @Test fun deleteQueuesDelete() = runTest {
         val remote = FakeRemote()
         val repo = Repo(MemDisk(), remote)

@@ -85,6 +85,34 @@ data class Goals(val kcal: Int = 2000, val carbs: Int = 210, val protein: Int = 
     }
 }
 
+/** A saved food (web app: store.ts Favorite). */
+data class Favorite(val id: String, val name: String, val grams: Double?, val nutrients: Nutrients, val source: String) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("grams", grams ?: JSONObject.NULL)
+        .put("nutrients", nutrients.toJson()).put("source", source)
+
+    companion object {
+        fun from(o: JSONObject): Favorite? {
+            val id = o.optString("id").ifEmpty { return null }
+            val n = Nutrients.from(o.optJSONObject("nutrients")) ?: return null
+            val grams = if (o.isNull("grams")) null else o.optDouble("grams").takeIf { it.isFinite() && it > 0 }
+            return Favorite(id, o.optString("name").ifEmpty { "Food" }, grams, n, o.optString("source").ifEmpty { "manual" })
+        }
+    }
+}
+
+/** A body weight record (web app: store.ts WeightRecord), one per day. */
+data class Weight(val date: String, val kg: Double) {
+    fun toJson(): JSONObject = JSONObject().put("date", date).put("kg", kg)
+
+    companion object {
+        fun from(o: JSONObject): Weight? {
+            val date = o.optString("date").takeIf { Regex("""^\d{4}-\d{2}-\d{2}$""").matches(it) } ?: return null
+            val kg = o.optDouble("kg").takeIf { it.isFinite() && it in 20.0..400.0 } ?: return null
+            return Weight(date, kg)
+        }
+    }
+}
+
 /** Consecutive days with at least one entry, ending today (or yesterday while today is still empty). */
 fun streak(dates: Set<String>, today: LocalDate): Int {
     var d = if (today.toString() in dates) today else today.minusDays(1)

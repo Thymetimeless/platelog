@@ -103,9 +103,9 @@ Same rule as Expense Tracker: the repository is public.
 2. Server: `POST /api/ai` (AI on the server). **Done**; the web app uses it too.
 3. App skeleton: sign-in, today screen, sync with the send queue, tests for the queue. **Done** (`android/`):
    the local copy is a JSON file (the same shape the server sends), so Room was not needed.
-4. Capture: photo flow (up to 3 photos + note, camera or gallery), describe a meal, barcode scanner (Google code scanner + Open Food Facts), manual entry, review screen with editable numbers. **Done** (0.4); reading a nutrition label by photo is still web only.
+4. Capture: photo flow (up to 3 photos + note, camera or gallery), describe a meal, barcode scanner (Google code scanner + Open Food Facts), manual entry, review screen with editable numbers. **Done** (0.4).
 5. Widgets in many sizes (2x1, 2x2, 4x1, 4x2, 4x4), then widget settings. **Done** (0.5): one resizable Glance widget; theme and background in Settings.
-6. Rest of the features: favorites, quick add, water, weight, goals, AI ideas.
+6. Rest of the features: favorites, quick add, water, weight, goals, AI ideas. **Done** (0.6): favorites and recent foods, Open Food Facts search, nutrition label photos, editing logged food, weight, AI meal ideas.
 7. Signed release, self-update, install on the phone. **Done** (0.3): same updater as the expense tracker app.
 
 Every step is committed and pushed to this repository.

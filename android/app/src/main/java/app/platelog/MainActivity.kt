@@ -22,6 +22,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.platelog.ui.AddScreen
 import app.platelog.ui.AppViewModel
 import app.platelog.ui.ReviewScreen
+import app.platelog.ui.IdeasScreen
 import app.platelog.ui.LocalPalette
 import app.platelog.ui.LoginScreen
 import app.platelog.ui.PlateLogTheme
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Settings -> SettingsScreen(s, vm)
                     Screen.Add -> AddScreen(s, vm)
                     Screen.Review -> ReviewScreen(s, vm)
+                    Screen.Ideas -> IdeasScreen(s, vm)
                 }
             }
         }

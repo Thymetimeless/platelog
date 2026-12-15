@@ -43,6 +43,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.platelog.data.Entry
+import app.platelog.data.Weight
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -55,7 +59,7 @@ private val Card = RoundedCornerShape(22.dp)
 fun TodayScreen(s: UiState, vm: AppViewModel) {
     val p = LocalPalette.current
     val t = s.today
-    var confirmDelete by remember { mutableStateOf<Entry?>(null) }
+    var weighing by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) {
     LazyColumn(
@@ -68,11 +72,17 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
         item { KcalCard(t) }
         item { MacroTiles(t) }
         item { WaterCard(t.water, t.goals.water, vm::setWater) }
-        item { Text("Food", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = p.text) }
+        item { WeightCard(t.weights) { weighing = true } }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Food", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = p.text, modifier = Modifier.weight(1f))
+                if (t.day == LocalDate.now()) TextButton({ vm.ideas() }) { Text("✨ Meal ideas", color = p.accent, fontWeight = FontWeight.Bold) }
+            }
+        }
         if (t.entries.isEmpty()) item {
             Text("Nothing logged yet. Tap + Log food to add a photo, a barcode or a description.", color = p.muted)
         }
-        items(t.entries, key = { it.id }) { e -> FoodRow(e) { confirmDelete = e } }
+        items(t.entries, key = { it.id }) { e -> FoodRow(e) { vm.edit(e) } }
     }
         Row(
             Modifier.align(Alignment.BottomEnd).padding(20.dp).clip(CircleShape)
@@ -82,14 +92,58 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
         ) { Text("+  Log food", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) }
     }
 
-    confirmDelete?.let { e ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete ${e.name}?") },
-            confirmButton = { TextButton({ vm.deleteEntry(e.id); confirmDelete = null }) { Text("Delete", color = p.danger) } },
-            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel") } },
-        )
+    if (weighing) WeightDialog(t.weights, onSave = { vm.saveWeight(it); weighing = false }, onDelete = vm::deleteWeight) { weighing = false }
+}
+
+/** Latest weight and the change over about a week. */
+@Composable
+private fun WeightCard(weights: List<Weight>, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val last = weights.lastOrNull()
+    Row(
+        Modifier.fillMaxWidth().clip(Card).background(p.card).clickable(onClickLabel = "Log weight", onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("⚖️ Weight", fontWeight = FontWeight.Bold, color = p.text)
+            if (last == null) Text("Tap to log your weight.", color = p.muted, fontSize = 13.sp)
+            else {
+                // Change against the record closest to 7 days before the latest one.
+                val weekAgo = LocalDate.parse(last.date).minusDays(7).toString()
+                val before = weights.lastOrNull { it.date <= weekAgo } ?: weights.first().takeIf { it != last }
+                val change = before?.let { last.kg - it.kg }
+                val since = before?.let { " since ${LocalDate.parse(it.date).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))}" } ?: ""
+                Text(if (change == null) "Logged ${last.date}" else "%+.1f kg%s".format(change, since), color = p.muted, fontSize = 13.sp)
+            }
+        }
+        Text(last?.let { "${AppViewModel.fmt(it.kg)} kg" } ?: "+", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = p.text)
     }
+}
+
+@Composable
+private fun WeightDialog(weights: List<Weight>, onSave: (Double) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    var kg by remember { mutableStateOf(weights.lastOrNull()?.let { AppViewModel.fmt(it.kg) } ?: "") }
+    val value = kg.toDoubleOrNull()?.takeIf { it in 20.0..400.0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Weight today") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(kg, { v -> kg = v.filter { it.isDigit() || it == '.' }.take(5) }, singleLine = true,
+                    label = { Text("Kilograms") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                weights.takeLast(5).reversed().forEach { w ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(w.date, color = p.muted, modifier = Modifier.weight(1f))
+                        Text("${AppViewModel.fmt(w.kg)} kg", color = p.text)
+                        TextButton({ onDelete(w.date) }) { Text("Delete", color = p.danger, fontSize = 12.sp) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ value?.let(onSave) }, enabled = value != null) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable

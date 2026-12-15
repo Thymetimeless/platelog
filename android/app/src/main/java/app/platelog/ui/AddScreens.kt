@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -94,11 +95,18 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
             .addOnSuccessListener { b -> b.rawValue?.let(vm::barcode) }
             .addOnFailureListener { e -> scanError = "The scanner could not start (${e.message}). Update Google Play services." }
     }
-    // Opened from the widget's camera or barcode button: start it right away.
+    // A nutrition label: one photo, read by the AI into per-100 g values.
+    var labelUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val labelCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) labelUri?.let(vm::readLabel) }
+    val labelPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::readLabel) }
+    val takeLabel = { Photos.newCameraUri(context).also { labelUri = it; labelCamera.launch(it) } }
+    var query by rememberSaveable { mutableStateOf("") }
+    // Opened from the widget (camera, barcode) or from a barcode Open Food Facts did not know (label): start it right away.
     LaunchedEffect(a.autostart) {
         when (a.autostart) {
             "camera" -> takePhoto()
             "scan" -> scan()
+            "label" -> takeLabel()
         }
         if (a.autostart != null) vm.autostartDone()
     }
@@ -108,6 +116,8 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TopBar("Log food") { vm.open(Screen.Today) }
+        a.working?.let { Working(it) }
+        (a.error ?: scanError)?.let { Text(it, color = p.danger) }
 
         Section {
             Text("📷 Meal photo", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
@@ -144,11 +154,55 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
         Section {
             Text("Other ways", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
             OutlinedButton(onClick = { scan() }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("🏷️ Scan a barcode") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { takeLabel() }, enabled = a.working == null, modifier = Modifier.weight(1f)) { Text("📄 Photo of a label") }
+                OutlinedButton(onClick = { labelPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    enabled = a.working == null, modifier = Modifier.weight(1f)) { Text("Choose label") }
+            }
             OutlinedButton(onClick = vm::manual, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("✏️ Enter by hand") }
         }
 
-        a.working?.let { Working(it) }
-        (a.error ?: scanError)?.let { Text(it, color = p.danger) }
+        Section {
+            Text("🔎 Find food", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
+            OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Search your foods or Open Food Facts") })
+            val q = query.trim().lowercase()
+            val favs = s.today.favorites.filter { q.isEmpty() || q in it.name.lowercase() }
+            val recent = s.today.recent.filter { q.isEmpty() || q in it.name.lowercase() }
+            if (favs.isNotEmpty()) {
+                Text("★ Favorites", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                favs.take(if (q.isEmpty()) 6 else 20).forEach { f ->
+                    FoodChoice(f.name, f.grams, f.nutrients.kcal) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source) }
+                }
+            }
+            if (recent.isNotEmpty()) {
+                Text("Recent", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                recent.take(if (q.isEmpty()) 6 else 20).forEach { e ->
+                    FoodChoice(e.name, e.grams, e.nutrients.kcal) { vm.pick(FoodItem(e.name, e.grams ?: 0.0, e.nutrients), e.source, e.barcode) }
+                }
+            }
+            if (q.isNotEmpty()) OutlinedButton(onClick = { vm.searchOnline(query) }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) {
+                Text("Search Open Food Facts for \"${query.trim()}\"")
+            }
+            a.results?.forEach { r ->
+                FoodChoice(r.displayName(), r.defaultGrams(), r.nutrientsFor(r.defaultGrams())?.kcal ?: 0.0) { vm.pickProduct(r, "search") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoodChoice(name: String, grams: Double?, kcal: Double, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.bg).clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = p.text, fontWeight = FontWeight.Bold, maxLines = 2)
+            if (grams != null && grams > 0) Text("${AppViewModel.fmt(grams)} g", color = p.muted, fontSize = 12.sp)
+        }
+        Text("${kcal.roundToInt()} kcal", color = p.accent, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -209,18 +263,31 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
     val drafts = remember(a.items) { mutableStateListOf(*a.items.map(::Draft).toTypedArray()) }
     val total = drafts.map { it.toItem().nutrients }.fold(Nutrients.ZERO) { x, y -> x + y }
     val valid = drafts.isNotEmpty() && drafts.all { it.grams.toDoubleOrNull() != null && it.kcal.toDoubleOrNull() != null }
+    val editing = a.editing
+    var confirmDelete by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        TopBar("Check and save") { vm.open(Screen.Add) }
+        TopBar(if (editing != null) "Edit food" else "Check and save") { vm.open(if (editing != null) Screen.Today else Screen.Add) }
+        if (editing != null) Text("Logged ${editing.date} at ${editing.time}", color = p.muted, fontSize = 13.sp)
         if (a.notes.isNotBlank()) Text(a.notes, color = p.muted, fontSize = 13.sp)
+        // A barcode Open Food Facts did not know: reading the label is quicker than typing it.
+        if (editing == null && a.source == "barcode" && drafts.all { it.kcal.toDoubleOrNull() == 0.0 }) {
+            OutlinedButton(onClick = { vm.labelFor(a.barcode) }, modifier = Modifier.fillMaxWidth()) { Text("📄 Read the nutrition label instead") }
+        }
 
         drafts.forEachIndexed { i, d ->
             Section {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(d.name, { d.name = it.take(80) }, Modifier.weight(1f), label = { Text("Food") }, singleLine = true)
+                    val item = d.toItem()
+                    val fav = s.today.favorites.any { it.name == item.name && Math.round(it.nutrients.kcal) == Math.round(item.nutrients.kcal) }
+                    TextButton({ vm.setFavorite(item, !fav, a.source) }, enabled = item.name.isNotBlank()) {
+                        Text(if (fav) "★" else "☆", fontSize = 22.sp, color = if (fav) p.accent else p.muted,
+                            modifier = Modifier.semantics { contentDescription = if (fav) "Remove from favorites" else "Save to favorites" })
+                    }
                     if (drafts.size > 1) TextButton({ drafts.removeAt(i) }) { Text("Remove", color = p.danger) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,7 +306,50 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
         Text("Total ${total.kcal.roundToInt()} kcal · Protein ${total.protein.roundToInt()} g · Carbs ${total.carbs.roundToInt()} g · Fat ${total.fat.roundToInt()} g",
             color = p.text, fontWeight = FontWeight.Bold)
         Button(onClick = { vm.saveItems(drafts.map { it.toItem() }) }, enabled = valid, modifier = Modifier.fillMaxWidth()) {
-            Text(if (drafts.size == 1) "Save" else "Save ${drafts.size} items", fontWeight = FontWeight.Bold)
+            Text(if (editing != null) "Save changes" else if (drafts.size == 1) "Save" else "Save ${drafts.size} items", fontWeight = FontWeight.Bold)
+        }
+        if (editing != null) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Delete this food", color = p.danger, fontWeight = FontWeight.Bold)
+        }
+    }
+
+    if (confirmDelete && editing != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${editing.name}?") },
+            confirmButton = { TextButton({ confirmDelete = false; vm.deleteEditing() }) { Text("Delete", color = p.danger) } },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** AI meal ideas for what is left of today's goals; tapping one opens it for review. */
+@Composable
+fun IdeasScreen(s: UiState, vm: AppViewModel) {
+    val p = LocalPalette.current
+    val a = s.add
+    Column(
+        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TopBar("Meal ideas") { vm.open(Screen.Today) }
+        val t = s.today
+        Text("For what is left today: ${(t.goals.kcal - t.total.kcal).roundToInt().coerceAtLeast(0)} kcal, " +
+            "protein ${(t.goals.protein - t.total.protein).roundToInt().coerceAtLeast(0)} g.", color = p.muted, fontSize = 13.sp)
+        a.working?.let { Working(it) }
+        a.error?.let { Text(it, color = p.danger) }
+        a.ideas?.let { ideas ->
+            if (ideas.notes.isNotBlank()) Text(ideas.notes, color = p.text)
+            ideas.items.forEach { idea ->
+                Section {
+                    Text(idea.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.text)
+                    val n = idea.nutrients
+                    Text("${n.kcal.roundToInt()} kcal · ${AppViewModel.fmt(idea.grams)} g", color = p.accent, fontWeight = FontWeight.Bold)
+                    Text("Protein ${n.protein.roundToInt()} g · Carbs ${n.carbs.roundToInt()} g · Fat ${n.fat.roundToInt()} g", color = p.muted, fontSize = 13.sp)
+                    OutlinedButton(onClick = { vm.pick(idea, "text") }, modifier = Modifier.fillMaxWidth()) { Text("I ate this") }
+                }
+            }
+            OutlinedButton(onClick = { vm.ideas() }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("Other ideas") }
         }
     }
 }
