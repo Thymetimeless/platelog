@@ -1,0 +1,15 @@
+# systemd USER unit. Install to ~/.config/systemd/user/ on the server (no sudo needed;
+# linger is enabled for the user, so it starts at boot).
+[Unit]
+Description=PlateLog calorie tracker (app + accounts API, SQLite)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/platelog-server
+ExecStart=/usr/bin/python3 %h/platelog-server/server.py --port 8795 --db %h/platelog-server/platelog.db --static %h/platelog
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

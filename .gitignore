@@ -1,0 +1,50 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Secrets and private data: never commit
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.jks
+*.keystore
+keystore.properties
+local.properties
+
+# Tool scratch files and caches
+scratchpads/
+.scratchpads/
+__pycache__/
+.playwright-mcp/
+
+# Android build output
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+*.apk
+*.aab
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
