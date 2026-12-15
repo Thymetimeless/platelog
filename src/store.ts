@@ -37,10 +37,6 @@ export interface Favorite { id: string; name: string; grams: number | null; nutr
 export const DEFAULT_GOALS: Goals = { kcal: 2000, carbs: 210, protein: 150, fat: 62, water: 8 }
 const DEFAULT_SETTINGS: Settings = { provider: 'gemini', keys: {}, models: {}, goals: DEFAULT_GOALS, profile: null }
 
-// Owner's Gemini key from .env.local (gitignored), injected at build time so every device works without setup.
-// Anyone who can open this build can read it: only serve the build privately (tailnet), never publish it.
-const BUILD_GEMINI_KEY = (import.meta.env.VITE_GEMINI_KEY as string | undefined) || undefined
-
 function read<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)
@@ -171,12 +167,7 @@ export function cleanSettings(v: unknown): Settings {
   }
 }
 
-export function getSettings(): Settings {
-  const s = cleanSettings(read<unknown>(KEYS.settings, null))
-  // A key typed in Settings wins; otherwise fall back to the build's default key.
-  if (!s.keys.gemini && BUILD_GEMINI_KEY) s.keys.gemini = BUILD_GEMINI_KEY
-  return s
-}
+export const getSettings = (): Settings => cleanSettings(read<unknown>(KEYS.settings, null))
 export function saveSettings(s: Settings) {
   writeLocal(KEYS.settings, s)
   sync.queue({ method: 'PUT', path: 'kv/settings', body: withoutKeys(s) })

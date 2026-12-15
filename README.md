@@ -57,19 +57,20 @@ Sync: the browser's localStorage is the working copy (works offline). Changes qu
 order. Entries sync one by one; water, weights, favorites, products and settings sync as whole documents (last write
 wins). API keys never leave the device.
 
-## AI keys
+## AI
 
-Open **Settings** and paste a key for one provider:
+**With a PlateLog server (recommended):** put `GEMINI_API_KEY=...` (free key at https://aistudio.google.com/apikey)
+in `~/platelog-server/.env` (`chmod 600`; the systemd unit reads it). Signed-in users then get photo and label reading
+through `POST /api/ai`; the key never reaches a phone or browser. Optional: `GEMINI_MODEL` (default
+`gemini-3.5-flash-lite`) and `AI_DAILY_LIMIT` per user (default 300).
 
-- Gemini: free key at https://aistudio.google.com/apikey (free tier has daily limits)
+**Without a server, or to use your own key:** open **Settings** and paste a key for one provider:
+
+- Gemini: https://aistudio.google.com/apikey (free tier has daily limits)
 - Claude: https://console.anthropic.com/settings/keys (paid)
 - OpenAI: https://platform.openai.com/api-keys (paid)
 
-The key is kept in the browser and is sent only to that provider.
-
-Optional default key for a private deployment: put `VITE_GEMINI_KEY=...` in `.env.local` (gitignored, see
-`.env.example`) before `npm run build`. The key is then inside the built JavaScript, so anyone who can open that build
-can read it: serve such a build only privately, never on a public host.
+A key typed in Settings is kept in that browser and sent only to that provider; it is used instead of the server.
 
 ## Accuracy
 

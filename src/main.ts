@@ -116,7 +116,7 @@ const MAX_PHOTOS = 3
 
 function requireKey(): boolean {
   const s = store.getSettings()
-  if (s.keys[s.provider]) return true
+  if (s.keys[s.provider] || (s.provider === 'gemini' && store.currentUser())) return true // signed in: server AI
   alert(`Add your ${PROVIDERS[s.provider].label} API key in Settings first (Gemini has a free tier).`)
   settings()
   return false
@@ -774,7 +774,7 @@ function settings() {
   const s = store.getSettings()
   const provider = h('select', { 'aria-label': 'AI provider' },
     ...Object.entries(PROVIDERS).map(([id, p]) => h('option', { value: id, selected: id === s.provider }, p.label)))
-  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Paste your API key', 'aria-label': 'API key' })
+  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: store.currentUser() ? 'Empty = use your PlateLog server (Gemini)' : 'Paste your API key', 'aria-label': 'API key' })
   const model = h('input', { type: 'text', 'aria-label': 'Model' })
   const keyLink = h('a', { target: '_blank', rel: 'noopener' })
   let shown = s.provider

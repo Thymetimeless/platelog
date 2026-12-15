@@ -6,6 +6,8 @@ After=network.target
 
 [Service]
 WorkingDirectory=%h/platelog-server
+# GEMINI_API_KEY=... (and optional GEMINI_MODEL, AI_DAILY_LIMIT); chmod 600, never in git.
+EnvironmentFile=-%h/platelog-server/.env
 ExecStart=/usr/bin/python3 %h/platelog-server/server.py --port 8795 --db %h/platelog-server/platelog.db --static %h/platelog
 Restart=on-failure
 RestartSec=5

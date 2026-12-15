@@ -1,7 +1,7 @@
 // Bring-your-own-key vision calls, made straight from the browser (no backend).
 // Request shapes follow each provider's docs as of Dec 2026 and are kept in one place per provider.
 import { scale, type Nutrients, type Product } from './nutrition.ts'
-import type { Provider, Settings } from './store.ts'
+import { currentUser, type Provider, type Settings } from './store.ts'
 
 export const PROVIDERS: Record<Provider, { label: string; defaultModel: string; keyUrl: string }> = {
   // Flash-Lite answers a meal photo in ~6 s; gemini-4-hydrogen took 20-98 s in tests (it thinks first). Pick it in Settings for harder photos.
@@ -113,25 +113,29 @@ async function request(url: string, init: RequestInit, provider: string): Promis
   }
 }
 
+/** With an empty key the request goes through the PlateLog server (POST api/ai), which adds its own key and model. */
 async function callGemini(key: string, model: string, c: Call): Promise<string> {
   const parts: object[] = (c.images ?? []).map((data) => ({ inline_data: { mime_type: 'image/jpeg', data } }))
   parts.push({ text: c.prompt }) // docs: text after the images
+  const viaServer = !key
   const data = await request(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    viaServer ? 'api/ai' : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      credentials: 'same-origin',
+      headers: viaServer ? { 'Content-Type': 'application/json', 'X-PlateLog': '1' } : { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
         generationConfig: {
           responseMimeType: 'application/json',
           responseJsonSchema: c.schema,
           // Flash-Lite already defaults to 'minimal'; 2.5 models reject thinkingLevel; 'low' works on the rest.
-          ...(/flash-lite|gemini-2/.test(model) ? {} : { thinkingConfig: { thinkingLevel: 'low' } }),
+          // Via the server the model is the server's choice, so leave thinking at its default.
+          ...(viaServer || /flash-lite|gemini-2/.test(model) ? {} : { thinkingConfig: { thinkingLevel: 'low' } }),
         },
       }),
     },
-    'Gemini',
+    viaServer ? 'PlateLog server AI' : 'Gemini',
   )
   if (data?.promptFeedback?.blockReason) throw new Error(`Gemini blocked the request (${data.promptFeedback.blockReason}).`)
   const cand = data?.candidates?.[0]
@@ -200,9 +204,10 @@ const CALLERS = { gemini: callGemini, anthropic: callAnthropic, openai: callOpen
 
 async function ask(settings: Settings, c: Call): Promise<any> {
   const key = settings.keys[settings.provider]
-  if (!key) throw new Error('No API key set. Add one in Settings.')
+  // Signed in to a PlateLog server and no own Gemini key: the server's AI is used (its key never reaches the device).
+  if (!key && !(settings.provider === 'gemini' && currentUser())) throw new Error('No API key set. Add one in Settings.')
   const model = settings.models[settings.provider] || PROVIDERS[settings.provider].defaultModel
-  const text = await CALLERS[settings.provider](key, model, c)
+  const text = await CALLERS[settings.provider](key ?? '', model, c)
   try {
     return JSON.parse(text)
   } catch {

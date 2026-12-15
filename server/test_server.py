@@ -24,7 +24,11 @@ class ApiTest(unittest.TestCase):
         cls.store.add_user('Alice', 'pw-alice')
         cls.store.add_user('bob', 'pw-bob')
         cls.store.add_user('carol', 'pw-carol')
-        cls.httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(cls.store, static))
+        cls.gemini_calls = []
+        server.gemini_call = lambda model, key, body: (cls.gemini_calls.append((model, key, body)) or
+                                                       (200, b'{"candidates": []}'))
+        handler = server.make_handler(cls.store, static, ai_key='test-key', ai_model='test-model', ai_limit=server.AiLimiter(2))
+        cls.httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
         cls.base = f'http://127.0.0.1:{cls.httpd.server_port}/platelog'
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
@@ -87,6 +91,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call('PUT', '/api/kv/evil', 1, token=a)[0], 404)
         self.assertEqual(self.call('PUT', '/api/entries/x1', {'id': 'other', 'date': '2026-12-15', 'nutrients': {}}, token=a)[0], 400)
         self.assertEqual(self.call('PUT', '/api/entries/x1', {'id': 'x1', 'date': 'today', 'nutrients': {}}, token=a)[0], 400)
+
+    def test_ai_forwards_with_server_key_and_daily_limit(self):
+        self.assertEqual(self.call('POST', '/api/ai', {'contents': []})[0], 401)
+        token = self.login('bob', 'pw-bob')
+        body = {'contents': [{'role': 'user', 'parts': [{'text': 'hi'}]}], 'generationConfig': {'a': 1}, 'evil': 'x'}
+        self.assertEqual(self.call('POST', '/api/ai', body, token=token), (200, {'candidates': []}, None))
+        model, key, sent = self.gemini_calls[-1]
+        self.assertEqual((model, key), ('test-model', 'test-key'))
+        self.assertEqual(sent, {'contents': body['contents'], 'generationConfig': {'a': 1}})  # extra fields dropped
+        self.assertEqual(self.call('POST', '/api/ai', {'nope': 1}, token=token)[0], 400)
+        self.call('POST', '/api/ai', body, token=token)  # 2nd allowed call today
+        self.assertEqual(self.call('POST', '/api/ai', body, token=token)[0], 429)
 
     def test_bulk_upload_and_logout(self):
         a = self.login('carol', 'pw-carol')

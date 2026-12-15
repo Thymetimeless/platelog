@@ -1,7 +1,12 @@
 # PlateLog for Android: first design
 
-Status: **proposal, nothing built yet.** Pick a visual direction and answer the open questions at the end, then the
-app gets built in the `android/` folder of this repository.
+Status: **being built** in the `android/` folder of this repository.
+
+Decisions (2026-12-18):
+
+- Visual direction: **A · Coral Pop**.
+- Widgets: **many sizes** (2x1, 2x2, 4x1, 4x2, 4x4), one resizable widget whose layout follows its size.
+- AI: **on the server** (`POST /api/ai`, done in step 2). The app holds no AI key.
 
 ## Goals
 
@@ -94,8 +99,9 @@ Same rule as Expense Tracker: the repository is public.
 
 ## Plan
 
-1. Pick a direction (or a mix) and the widget set. **← now**
-2. Server: `POST /api/analyze` (AI on the server) and `/api/app/latest` + `/api/app/download` (updates).
+1. Pick a direction (or a mix) and the widget set. **Done: A, many sizes.**
+2. Server: `POST /api/ai` (AI on the server). **Done**; the web app uses it too. App updates (`/api/app/latest`,
+   `/api/app/download`) follow with the first release.
 3. App skeleton: sign-in, today screen, sync with Room and the send queue, tests for the queue and GS1 parsing.
 4. Capture: CameraX photo flow (up to 3 photos + note), barcode scanner, review screen with editable numbers.
 5. Widgets: 2x2 and 4x2, then widget settings.

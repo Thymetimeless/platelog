@@ -10,18 +10,25 @@ API (all JSON, session cookie auth, writes need the header X-PlateLog: 1 against
   PUT  /api/data {entries, kv}            merge upload (first login from a device that already has data)
   PUT  /api/kv/<key>                      settings | water | weights | favorites | products
   PUT  /api/entries/<id>   DELETE /api/entries/<id>
+  POST /api/ai {contents, generationConfig}   Gemini generateContent, sent with the server's key (see below)
+
+AI: set GEMINI_API_KEY (and optionally GEMINI_MODEL, AI_DAILY_LIMIT) in the environment, for example through
+EnvironmentFile= in the systemd unit. The key never reaches a phone or browser.
 """
 import argparse
 import hashlib
 import hmac
 import http.server
 import json
+import os
 import re
 import secrets
 import sqlite3
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from http import cookies
 from pathlib import Path
 
@@ -33,6 +40,37 @@ ENTRY_ID = re.compile(r'^[\w-]{1,64}$')
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 MAX_BODY = 5 * 1024 * 1024
 PREFIX = '/platelog'  # tailscale serve may or may not strip its mount path; accept both
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+DEFAULT_MODEL = 'gemini-3.5-flash-lite'  # ~3 s per meal photo; gemini-4-hydrogen took 20-98 s in tests
+
+
+def gemini_call(model: str, key: str, body: dict) -> tuple[int, bytes]:
+    """Sends one generateContent request; returns Gemini's status and JSON body unchanged. Replaced in tests."""
+    req = urllib.request.Request(GEMINI_URL.format(model=model), data=json.dumps(body).encode(), method='POST',
+                                 headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as res:
+            return res.status, res.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except (urllib.error.URLError, TimeoutError) as e:
+        return 504, json.dumps({'error': {'message': f'Could not reach Gemini: {e}'}}).encode()
+
+
+class AiLimiter:
+    """Requests per user per day. shortcut: kept in memory, so a restart resets the count; move to SQLite if abused."""
+
+    def __init__(self, per_day: int):
+        self.per_day, self.counts, self.lock = per_day, {}, threading.Lock()
+
+    def take(self, uid: int) -> bool:
+        key = (uid, time.strftime('%Y-%m-%d'))
+        with self.lock:
+            self.counts = {k: v for k, v in self.counts.items() if k[1] == key[1]}
+            if self.counts.get(key, 0) >= self.per_day:
+                return False
+            self.counts[key] = self.counts.get(key, 0) + 1
+            return True
 
 SCHEMA = """
 create table if not exists users (
@@ -138,7 +176,10 @@ class ApiError(Exception):
         self.status = status
 
 
-def make_handler(store: Store, static_dir: Path):
+def make_handler(store: Store, static_dir: Path, ai_key: str = '', ai_model: str = DEFAULT_MODEL,
+                 ai_limit: AiLimiter | None = None):
+    ai_limit = ai_limit or AiLimiter(300)
+
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(static_dir), **kwargs)
@@ -233,6 +274,8 @@ def make_handler(store: Store, static_dir: Path):
                         if k in KV_KEYS:
                             store.put_kv(uid, k, v)
                     return self.send_json(200, {'ok': True})
+                if method == 'POST' and path == '/api/ai':
+                    return self.ai(uid)
                 m = re.fullmatch(r'/api/kv/(\w+)', path)
                 if m and method == 'PUT':
                     if m[1] not in KV_KEYS:
@@ -252,6 +295,25 @@ def make_handler(store: Store, static_dir: Path):
                 raise ApiError(404, 'Not found')
             except ApiError as e:
                 self.send_json(e.status, {'error': str(e)})
+
+        def ai(self, uid: int):
+            """Forwards a Gemini generateContent body with the server's key; only contents and generationConfig pass."""
+            if not ai_key:
+                raise ApiError(503, 'AI is not set up on this server (GEMINI_API_KEY is missing).')
+            data = self.body()
+            if not isinstance(data, dict) or not isinstance(data.get('contents'), list):
+                raise ApiError(400, 'Expected {contents, generationConfig}')
+            if not ai_limit.take(uid):
+                raise ApiError(429, f'Daily AI limit reached ({ai_limit.per_day} requests). Try again tomorrow.')
+            body = {'contents': data['contents']}
+            if isinstance(data.get('generationConfig'), dict):
+                body['generationConfig'] = data['generationConfig']
+            status, raw = gemini_call(ai_model, ai_key, body)
+            self.send_response(status)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
 
         def login(self):
             data = self.body()
@@ -292,7 +354,10 @@ def main():
             p.error('no such user')
         print('ok')
         return
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', a.port), make_handler(store, Path(a.static)))
+    handler = make_handler(store, Path(a.static), ai_key=os.environ.get('GEMINI_API_KEY', ''),
+                           ai_model=os.environ.get('GEMINI_MODEL') or DEFAULT_MODEL,
+                           ai_limit=AiLimiter(int(os.environ.get('AI_DAILY_LIMIT') or 300)))
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', a.port), handler)
     print(f'PlateLog on http://127.0.0.1:{a.port}', file=sys.stderr)
     server.serve_forever()
 
