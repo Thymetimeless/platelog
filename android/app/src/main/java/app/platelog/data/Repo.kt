@@ -85,6 +85,18 @@ class Repo(private val disk: Disk, private val remote: Remote, private val onSig
         queue(Op("PUT", "kv/water", doc))
     }
 
+    /** Saves goals inside the shared settings document, keeping the web app's other settings as they are. */
+    fun setGoals(g: Goals) {
+        val doc = synchronized(lock) {
+            val s = kv.optJSONObject("settings") ?: JSONObject()
+            s.put("goals", Goals.from(JSONObject().put("goals", g.toJson())).toJson()) // clamped to the valid ranges
+            kv.put("settings", s)
+            save()
+            s.toString()
+        }
+        queue(Op("PUT", "kv/settings", doc))
+    }
+
     // ---------- sync ----------
     private fun queue(): MutableList<Op> =
         disk.read(QUEUE)?.let { runCatching { JSONArray(it) }.getOrNull() }.objects().map(Op::from).toMutableList()

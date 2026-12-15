@@ -89,6 +89,20 @@ class RepoTest {
         assertEquals(150, repo.goals().protein)
     }
 
+    @Test fun setGoalsKeepsOtherSettingsAndClamps() = runTest {
+        val server = JSONObject().put("kv", JSONObject().put("settings", JSONObject().put("provider", "gemini")))
+        val remote = FakeRemote(serverData = server)
+        val repo = Repo(MemDisk(), remote)
+        repo.pull()
+        repo.setGoals(Goals(kcal = 9999, protein = 160))
+        assertEquals(Goals(kcal = 6000, protein = 160), repo.goals())
+        repo.flush()
+        val sent = JSONObject(remote.sent.single().body!!)
+        assertEquals("kv/settings", remote.sent.single().path)
+        assertEquals("gemini", sent.getString("provider"))
+        assertEquals(160, sent.getJSONObject("goals").getInt("protein"))
+    }
+
     @Test fun deleteQueuesDelete() = runTest {
         val remote = FakeRemote()
         val repo = Repo(MemDisk(), remote)

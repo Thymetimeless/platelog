@@ -102,12 +102,12 @@ private fun Header(s: UiState, vm: AppViewModel) {
             Text("🔥 ${t.streak}-day streak$sync", color = p.muted, fontSize = 13.sp)
         }
         if (t.day != today) Pill("›", "Next day") { vm.showDay(t.day.plusDays(1)) }
-        Pill("⏻", "Sign out ${s.username ?: ""}") { vm.logout() }
+        Pill("⚙️", "Settings and goals") { vm.open(Screen.Settings) }
     }
 }
 
 @Composable
-private fun Pill(text: String, label: String, onClick: () -> Unit) {
+internal fun Pill(text: String, label: String, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier.padding(start = 6.dp).size(44.dp).clip(CircleShape).background(p.card).clickable(onClick = onClick)
@@ -233,7 +233,8 @@ private fun FoodRow(e: Entry, onDelete: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(e.name, fontWeight = FontWeight.Bold, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val n = e.nutrients
-            Text("Protein ${n.protein.roundToInt()} g · Carbs ${n.carbs.roundToInt()} g · Fat ${n.fat.roundToInt()} g",
+            // Non-breaking spaces keep each "Fat 42 g" together when the line wraps.
+            Text("Protein ${n.protein.roundToInt()} g · Carbs ${n.carbs.roundToInt()} g · Fat ${n.fat.roundToInt()} g",
                 color = p.muted, fontSize = 12.sp)
         }
         Text("${e.nutrients.kcal.roundToInt()} kcal", fontWeight = FontWeight.ExtraBold, color = p.accent)

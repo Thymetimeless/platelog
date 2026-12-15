@@ -70,6 +70,8 @@ data class Entry(
 }
 
 data class Goals(val kcal: Int = 2000, val carbs: Int = 210, val protein: Int = 150, val fat: Int = 62, val water: Int = 8) {
+    fun toJson(): JSONObject = JSONObject().put("kcal", kcal).put("carbs", carbs).put("protein", protein).put("fat", fat).put("water", water)
+
     companion object {
         /** From the synced settings document; missing or bad fields fall back to the owner's defaults. */
         fun from(settings: JSONObject?): Goals {

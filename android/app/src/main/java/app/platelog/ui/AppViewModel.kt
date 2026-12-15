@@ -32,7 +32,7 @@ class FileDisk(private val dir: File) : Disk {
     }
 }
 
-enum class Screen { Loading, Login, Today }
+enum class Screen { Loading, Login, Today, Settings }
 
 data class TodayState(
     val day: LocalDate = LocalDate.now(),
@@ -128,6 +128,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (day.isAfter(LocalDate.now())) return
         _state.update { it.copy(today = it.today.copy(day = day)) }
         reload()
+    }
+
+    fun open(screen: Screen) = _state.update { it.copy(screen = screen) }
+
+    fun saveGoals(g: Goals) {
+        change { repo.setGoals(g) }
+        open(Screen.Today)
     }
 
     fun setWater(glasses: Int) = change { repo.setWater(_state.value.today.day.toString(), glasses) }

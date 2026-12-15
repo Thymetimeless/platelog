@@ -19,6 +19,7 @@ import app.platelog.ui.LocalPalette
 import app.platelog.ui.LoginScreen
 import app.platelog.ui.PlateLogTheme
 import app.platelog.ui.Screen
+import app.platelog.ui.SettingsScreen
 import app.platelog.ui.TodayScreen
 import kotlinx.coroutines.launch
 
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Loading -> Box(Modifier.fillMaxSize().background(LocalPalette.current.bg))
                     Screen.Login -> LoginScreen(s.loginError, s.busy, vm::login)
                     Screen.Today -> TodayScreen(s, vm)
+                    Screen.Settings -> SettingsScreen(s, vm)
                 }
             }
         }

@@ -1,0 +1,123 @@
+package app.platelog.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.platelog.data.Goals
+
+@Composable
+fun SettingsScreen(s: UiState, vm: AppViewModel) {
+    val p = LocalPalette.current
+    val g = s.today.goals
+    var kcal by rememberSaveable { mutableStateOf(g.kcal.toString()) }
+    var carbs by rememberSaveable { mutableStateOf(g.carbs.toString()) }
+    var protein by rememberSaveable { mutableStateOf(g.protein.toString()) }
+    var fat by rememberSaveable { mutableStateOf(g.fat.toString()) }
+    var water by rememberSaveable { mutableStateOf(g.water.toString()) }
+    var confirmSignOut by rememberSaveable { mutableStateOf(false) }
+    BackHandler { vm.open(Screen.Today) }
+
+    // Ranges match the web app (src/store.ts cleanGoals).
+    fun bad(v: String, range: IntRange) = v.toIntOrNull()?.let { it in range } != true
+    val errors = listOfNotNull(
+        "Calories: 800 to 6000 kcal".takeIf { bad(kcal, 800..6000) },
+        "Carbs: 0 to 1000 g".takeIf { bad(carbs, 0..1000) },
+        "Protein: 0 to 1000 g".takeIf { bad(protein, 0..1000) },
+        "Fat: 0 to 1000 g".takeIf { bad(fat, 0..1000) },
+        "Water: 1 to 20 glasses".takeIf { bad(water, 1..20) },
+    )
+    val fromMacros = (carbs.toIntOrNull() ?: 0) * 4 + (protein.toIntOrNull() ?: 0) * 4 + (fat.toIntOrNull() ?: 0) * 9
+
+    Column(
+        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Pill("‹", "Back") { vm.open(Screen.Today) }
+            Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = p.text, modifier = Modifier.padding(start = 10.dp))
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Daily goals", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
+            NumberField("Calories (kcal)", kcal) { kcal = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Carbs (g)", carbs, Modifier.weight(1f)) { carbs = it }
+                NumberField("Protein (g)", protein, Modifier.weight(1f)) { protein = it }
+                NumberField("Fat (g)", fat, Modifier.weight(1f)) { fat = it }
+            }
+            Text("Carbs, protein and fat add up to $fromMacros kcal.", color = p.muted, fontSize = 13.sp)
+            NumberField("Water (glasses)", water) { water = it }
+            errors.forEach { Text(it, color = p.danger, fontSize = 13.sp) }
+            Button(
+                onClick = { vm.saveGoals(Goals(kcal.toInt(), carbs.toInt(), protein.toInt(), fat.toInt(), water.toInt())) },
+                enabled = errors.isEmpty(), modifier = Modifier.fillMaxWidth(),
+            ) { Text("Save goals", fontWeight = FontWeight.Bold) }
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Account", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
+            Text("Signed in as ${s.username ?: "…"}", color = p.muted)
+            OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Sign out", color = p.danger, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    if (confirmSignOut) {
+        val unsent = s.today.pending
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out?") },
+            text = {
+                Text(if (unsent > 0) "$unsent change(s) have not reached the server yet and will be lost. Connect to Tailscale first to keep them."
+                     else "Your diary stays on the server. Sign in again to see it.")
+            },
+            confirmButton = { TextButton({ confirmSignOut = false; vm.logout() }) { Text("Sign out", color = p.danger) } },
+            dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun NumberField(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value, { v -> onChange(v.filter(Char::isDigit).take(5)) }, modifier,
+        label = { Text(label) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
+}
