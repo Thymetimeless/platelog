@@ -86,12 +86,12 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
         items(t.entries, key = { it.id }) { e -> FoodRow(e) { vm.edit(e) } }
     }
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(64.dp)
-                .shadow(10.dp, CircleShape, ambientColor = p.gradB, spotColor = p.gradB).clip(CircleShape)
+            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp)
+                .shadow(8.dp, CircleShape, ambientColor = p.gradB, spotColor = p.gradB).clip(CircleShape)
                 .background(Brush.linearGradient(listOf(p.gradA, p.gradB))).clickable(onClickLabel = "Add food") { vm.startAdd() }
                 .semantics { contentDescription = "Add food" },
             contentAlignment = Alignment.Center,
-        ) { Text("+", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 36.sp) }
+        ) { Text("+", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 30.sp) }
     }
 
     if (weighing) WeightDialog(t.weights, onSave = { vm.saveWeight(it); weighing = false }, onDelete = vm::deleteWeight) { weighing = false }
