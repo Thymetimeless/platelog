@@ -175,13 +175,14 @@ private fun Content() {
     }
 }
 
-private fun left(day: Day) = (day.goals.kcal - day.total.kcal).roundToInt()
+private fun left(day: Day) = day.goals.kcal - day.total.kcal
+private fun fmt(v: Double) = app.platelog.ui.AppViewModel.fmt(v)
 
 @Composable
 private fun KcalText(day: Day, p: Palette, big: Int) {
     val l = left(day)
     Column {
-        Text("${abs(l)}", style = style(if (l < 0) p.danger else p.text, big, bold = true), maxLines = 1)
+        Text(fmt(abs(l)), style = style(if (l < 0) p.danger else p.text, big, bold = true), maxLines = 1)
         Text(if (l < 0) "kcal over" else "kcal left", style = style(p.muted, 12), maxLines = 1)
     }
 }
@@ -192,9 +193,9 @@ private fun Line(day: Day, p: Palette, wide: Boolean) {
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         Box(GlanceModifier.defaultWeight().clickable(open())) {
             if (wide) {
-                val protein = (day.goals.protein - day.total.protein).roundToInt().coerceAtLeast(0)
+                val protein = fmt((day.goals.protein - day.total.protein).coerceAtLeast(0.0))
                 Column {
-                    Text("${left(day).coerceAtLeast(0)} kcal left", style = style(p.text, 20, bold = true), maxLines = 1)
+                    Text("${fmt(left(day).coerceAtLeast(0.0))} kcal left", style = style(p.text, 20, bold = true), maxLines = 1)
                     Text("Protein $protein g to go · Water ${day.water}/${day.goals.water}", style = style(p.muted, 12), maxLines = 1)
                 }
             } else KcalText(day, p, 24)
@@ -259,7 +260,7 @@ private fun Wide(day: Day, p: Palette, large: Boolean) {
                 Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(open()), verticalAlignment = Alignment.CenterVertically) {
                     Text(e.time, style = style(p.muted, 12), modifier = GlanceModifier.width(44.dp))
                     Text(e.name, style = style(p.text, 13), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-                    Text("${e.nutrients.kcal.roundToInt()} kcal", style = style(p.accent, 13, bold = true), maxLines = 1)
+                    Text("${fmt(e.nutrients.kcal)} kcal", style = style(p.accent, 13, bold = true), maxLines = 1)
                 }
             }
         }
@@ -272,10 +273,10 @@ private fun Ring(day: Day, p: Palette, side: Dp) {
     val px = (side.value * context.resources.displayMetrics.density).toInt().coerceAtLeast(40)
     val share = (day.total.kcal / day.goals.kcal).toFloat().coerceIn(0f, 1f)
     Box(GlanceModifier.size(side).clickable(open()), contentAlignment = Alignment.Center) {
-        Image(ImageProvider(ringBitmap(px, share, p)), contentDescription = "${left(day)} kcal left", modifier = GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        Image(ImageProvider(ringBitmap(px, share, p)), contentDescription = "${fmt(left(day))} kcal left", modifier = GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val l = left(day)
-            Text("${abs(l)}", style = style(if (l < 0) p.danger else p.text, if (side >= 110.dp) 26 else 18, bold = true), maxLines = 1)
+            Text(fmt(abs(l)), style = style(if (l < 0) p.danger else p.text, if (side >= 110.dp) 26 else 18, bold = true), maxLines = 1)
             Text(if (l < 0) "kcal over" else "kcal left", style = style(p.muted, 11), maxLines = 1)
         }
     }
@@ -285,7 +286,7 @@ private fun Ring(day: Day, p: Palette, side: Dp) {
 private fun Macro(name: String, grams: Double, goal: Int, ink: Color, bar: Color, track: Color, width: Dp) {
     val f = if (goal > 0) (grams / goal).toFloat().coerceIn(0f, 1f) else 0f
     Column(GlanceModifier.fillMaxWidth().padding(bottom = 3.dp)) {
-        Text("$name ${grams.roundToInt()} / $goal g", style = style(ink, 12, bold = true), maxLines = 1)
+        Text("$name ${fmt(grams)} / $goal g", style = style(ink, 12, bold = true), maxLines = 1)
         Box(GlanceModifier.width(width).height(6.dp).cornerRadius(3.dp).background(track)) {
             // Widgets cannot size by weight, so the filled part gets an exact width.
             if (f > 0) Box(GlanceModifier.width(width * f).height(6.dp).cornerRadius(3.dp).background(bar)) {}

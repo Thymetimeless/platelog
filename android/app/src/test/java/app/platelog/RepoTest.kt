@@ -159,6 +159,16 @@ class ModelTest {
         assertEquals(8, g.water)
     }
 
+    @Test fun numbersShowAsRecorded() {
+        val fmt = app.platelog.ui.AppViewModel.Companion::fmt
+        assertEquals("0.1", fmt(0.1))
+        assertEquals("54", fmt(54.0))
+        assertEquals("16.95", fmt(16.95))
+        assertEquals("13.33", fmt(13.333333))
+        assertEquals("1260", fmt(1260.0))
+        assertEquals("0", fmt(0.0))
+    }
+
     @Test fun streakCountsBackFromTodayOrYesterday() {
         val today = LocalDate.parse("2026-12-15")
         assertEquals(2, streak(setOf("2026-12-14", "2026-12-13", "2026-12-11"), today))

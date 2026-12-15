@@ -393,7 +393,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val MAX_PHOTOS = 3
         private const val USER = "username"
-        fun fmt(v: Double) = if (v == Math.rint(v)) v.toLong().toString() else "%.1f".format(v)
+        /** A number as recorded, not rounded to whole units: 0.1 stays 0.1, 54.0 shows as 54 (at most 2 decimals). */
+        fun fmt(v: Double): String =
+            if (!v.isFinite()) "0" else java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
         private const val SESSION_ENDED = "Your session has ended. Sign in again; changes on this phone are kept and will sync."
     }
 }

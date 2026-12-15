@@ -206,7 +206,7 @@ private fun WeekStrip(day: LocalDate, logged: Set<String>, onPick: (LocalDate) -
 @Composable
 private fun KcalCard(t: TodayState) {
     val p = LocalPalette.current
-    val eaten = t.total.kcal.roundToInt()
+    val eaten = t.total.kcal
     val left = t.goals.kcal - eaten
     val share = (eaten.toFloat() / t.goals.kcal).coerceIn(0f, 1f)
     Row(
@@ -223,12 +223,12 @@ private fun KcalCard(t: TodayState) {
                     style = Stroke(w, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${kotlin.math.abs(left)}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = if (left < 0) p.danger else p.text)
+                Text(AppViewModel.fmt(kotlin.math.abs(left)), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = if (left < 0) p.danger else p.text)
                 Text(if (left < 0) "kcal over" else "kcal left", fontSize = 12.sp, color = p.muted)
             }
         }
         Column(Modifier.padding(start = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Stat("Eaten", "$eaten kcal")
+            Stat("Eaten", "${AppViewModel.fmt(eaten)} kcal")
             Stat("Goal", "${t.goals.kcal} kcal")
         }
     }
@@ -257,7 +257,7 @@ private fun MacroTiles(t: TodayState) {
 private fun androidx.compose.foundation.layout.RowScope.Macro(name: String, grams: Double, goal: Int, bg: Color, ink: Color, bar: Color) {
     Column(Modifier.weight(1f).clip(Card).background(bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(name, color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Text("${grams.roundToInt()} / $goal g", color = ink, fontSize = 13.sp)
+        Text("${AppViewModel.fmt(grams)} / $goal g", color = ink, fontSize = 13.sp)
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.6f))) {
             val f = if (goal > 0) (grams / goal).toFloat().coerceIn(0f, 1f) else 0f
             Box(Modifier.fillMaxWidth(f).height(8.dp).clip(CircleShape).background(bar))
@@ -298,9 +298,9 @@ private fun FoodRow(e: Entry, onDelete: () -> Unit) {
             Text(e.name, fontWeight = FontWeight.Bold, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val n = e.nutrients
             // Non-breaking spaces keep each "Fat 42 g" together when the line wraps.
-            Text("Protein ${n.protein.roundToInt()} g · Carbs ${n.carbs.roundToInt()} g · Fat ${n.fat.roundToInt()} g",
+            Text("Protein ${AppViewModel.fmt(n.protein)} g · Carbs ${AppViewModel.fmt(n.carbs)} g · Fat ${AppViewModel.fmt(n.fat)} g",
                 color = p.muted, fontSize = 12.sp)
         }
-        Text("${e.nutrients.kcal.roundToInt()} kcal", fontWeight = FontWeight.ExtraBold, color = p.accent)
+        Text("${AppViewModel.fmt(e.nutrients.kcal)} kcal", fontWeight = FontWeight.ExtraBold, color = p.accent)
     }
 }

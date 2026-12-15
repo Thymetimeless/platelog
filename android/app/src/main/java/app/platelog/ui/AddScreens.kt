@@ -279,7 +279,7 @@ private fun FoodChoice(name: String, grams: Double?, kcal: Double, color: Color,
             if (grams != null && grams > 0) Text("${AppViewModel.fmt(grams)} g", color = p.muted, fontSize = 12.sp)
         }
         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(p.peachBg).padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text("${kcal.roundToInt()} kcal", color = p.accent, fontWeight = FontWeight.ExtraBold)
+            Text("${AppViewModel.fmt(kcal)} kcal", color = p.accent, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -328,7 +328,7 @@ private class Draft(item: FoodItem) {
     })
 
     companion object {
-        fun r(v: Double) = AppViewModel.fmt(Math.round(v * 10) / 10.0)
+        fun r(v: Double) = AppViewModel.fmt(v) // as recorded (up to 2 decimals), so editing does not round the saved values
         private fun String.d() = toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
     }
 }
@@ -381,7 +381,7 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
         }
         SoftButton("+ Add another item", p.greenBg, Modifier.fillMaxWidth()) { drafts.add(Draft(FoodItem("", 100.0, Nutrients.ZERO))) }
 
-        Text("Total ${total.kcal.roundToInt()} kcal · Protein ${total.protein.roundToInt()} g · Carbs ${total.carbs.roundToInt()} g · Fat ${total.fat.roundToInt()} g",
+        Text("Total ${AppViewModel.fmt(total.kcal)} kcal · Protein ${AppViewModel.fmt(total.protein)} g · Carbs ${AppViewModel.fmt(total.carbs)} g · Fat ${AppViewModel.fmt(total.fat)} g",
             color = p.text, fontWeight = FontWeight.Bold)
         GradientButton(if (editing != null) "Save changes" else if (drafts.size == 1) "Save" else "Save ${drafts.size} items", enabled = valid) {
             vm.saveItems(drafts.map { it.toItem() })
@@ -410,8 +410,8 @@ fun IdeasScreen(s: UiState, vm: AppViewModel) {
     ) {
         TopBar("Meal ideas") { vm.open(Screen.Today) }
         val t = s.today
-        Text("For what is left today: ${(t.goals.kcal - t.total.kcal).roundToInt().coerceAtLeast(0)} kcal, " +
-            "protein ${(t.goals.protein - t.total.protein).roundToInt().coerceAtLeast(0)} g.", color = p.muted, fontSize = 13.sp)
+        Text("For what is left today: ${AppViewModel.fmt((t.goals.kcal - t.total.kcal).coerceAtLeast(0.0))} kcal, " +
+            "protein ${AppViewModel.fmt((t.goals.protein - t.total.protein).coerceAtLeast(0.0))} g.", color = p.muted, fontSize = 13.sp)
         a.working?.let { Working(it) }
         a.error?.let { Text(it, color = p.danger) }
         a.ideas?.let { ideas ->
@@ -420,8 +420,8 @@ fun IdeasScreen(s: UiState, vm: AppViewModel) {
                 Section {
                     Text(idea.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.text)
                     val n = idea.nutrients
-                    Text("${n.kcal.roundToInt()} kcal · ${AppViewModel.fmt(idea.grams)} g", color = p.accent, fontWeight = FontWeight.Bold)
-                    Text("Protein ${n.protein.roundToInt()} g · Carbs ${n.carbs.roundToInt()} g · Fat ${n.fat.roundToInt()} g", color = p.muted, fontSize = 13.sp)
+                    Text("${AppViewModel.fmt(n.kcal)} kcal · ${AppViewModel.fmt(idea.grams)} g", color = p.accent, fontWeight = FontWeight.Bold)
+                    Text("Protein ${AppViewModel.fmt(n.protein)} g · Carbs ${AppViewModel.fmt(n.carbs)} g · Fat ${AppViewModel.fmt(n.fat)} g", color = p.muted, fontSize = 13.sp)
                     SoftButton("I ate this", p.peachBg, Modifier.fillMaxWidth()) { vm.pick(idea, "text") }
                 }
             }

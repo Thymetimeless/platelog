@@ -65,8 +65,9 @@ document.addEventListener('visibilitychange', () => {
   }
 })
 
-const fmt = (n: number | undefined) => (n == null ? '–' : Math.round(n).toLocaleString())
-const fmt1 = (n: number | undefined) => (n == null ? '–' : (Math.round(n * 10) / 10).toLocaleString())
+// Values as recorded, not rounded to whole units: 0.1 stays 0.1 (at most 2 decimals, same as the Android app).
+const fmt = (n: number | undefined) => (n == null ? '–' : (Math.round(n * 100) / 100).toLocaleString())
+const fmt1 = fmt
 const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 const nowTime = () => new Date().toTimeString().slice(0, 5)
 
