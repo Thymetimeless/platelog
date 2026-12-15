@@ -1,6 +1,9 @@
 package app.platelog
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import app.platelog.update.UpdateWorker
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,8 +32,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Updates arrive as notifications, so ask once for the permission to show them (as the expense tracker app does).
+        val prefs = getSharedPreferences("platelog", MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean(ASKED_NOTIFICATIONS, false)) {
+            prefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        UpdateWorker.schedule(this)
         // Pick up changes from other devices whenever the app comes back to the front.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.sync() } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.sync(); vm.checkUpdate() } }
         setContent {
             PlateLogTheme {
                 val s by vm.state.collectAsStateWithLifecycle()
@@ -42,5 +52,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val ASKED_NOTIFICATIONS = "asked_notification_permission"
     }
 }

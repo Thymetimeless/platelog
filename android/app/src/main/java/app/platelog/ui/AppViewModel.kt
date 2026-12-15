@@ -13,7 +13,12 @@ import app.platelog.data.Me
 import app.platelog.data.Nutrients
 import app.platelog.data.Repo
 import app.platelog.data.streak
+import app.platelog.update.Installer
+import app.platelog.update.UpdateCheck
+import app.platelog.update.UpdateInfo
+import app.platelog.update.Updates
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -51,6 +56,9 @@ data class UiState(
     val today: TodayState = TodayState(),
     val loginError: String? = null,
     val busy: Boolean = false,
+    val version: String = "",
+    val update: UpdateInfo? = null,
+    val updateStatus: String? = null, // result of the last "Check for updates"
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -58,7 +66,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val api = Api(BuildConfig.SERVER_URL, prefs)
     private val repo = Repo(FileDisk(app.filesDir), api) { _state.update { it.copy(screen = Screen.Login, loginError = SESSION_ENDED) } }
 
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(version = Installer.installedVersionName(app), update = Updates.available(app)))
     val state: StateFlow<UiState> = _state
 
     init {
@@ -110,6 +118,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             remember(name)
             withContext(Dispatchers.IO) { repo.pull() }
             reload()
+            checkUpdate()
         } catch (e: Exception) {
             _state.update { it.copy(loginError = e.message ?: "Sign-in failed") }
         } finally {
@@ -128,6 +137,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (day.isAfter(LocalDate.now())) return
         _state.update { it.copy(today = it.today.copy(day = day)) }
         reload()
+    }
+
+    /** Asks the server for a newer app; the notification and Settings show it. */
+    fun checkUpdate(): Job = viewModelScope.launch {
+        if (!api.hasSession) return@launch
+        val app = getApplication<Application>()
+        val result = withContext(Dispatchers.IO) { Updates.check(app) }
+        val status = when (result) {
+            is UpdateCheck.Available -> null
+            UpdateCheck.UpToDate -> "PlateLog is up to date."
+            UpdateCheck.AuthFailed -> "Sign in again to check for updates."
+            is UpdateCheck.Failed -> "Could not check: ${result.reason}"
+        }
+        _state.update { it.copy(update = Updates.available(app), updateStatus = status) }
     }
 
     fun open(screen: Screen) = _state.update { it.copy(screen = screen) }

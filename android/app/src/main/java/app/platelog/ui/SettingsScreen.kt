@@ -32,7 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import app.platelog.data.Goals
+import app.platelog.update.Updates
 
 @Composable
 fun SettingsScreen(s: UiState, vm: AppViewModel) {
@@ -45,6 +47,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
     var water by rememberSaveable { mutableStateOf(g.water.toString()) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     BackHandler { vm.open(Screen.Today) }
+    val context = LocalContext.current
 
     // Ranges match the web app (src/store.ts cleanGoals).
     fun bad(v: String, range: IntRange) = v.toIntOrNull()?.let { it in range } != true
@@ -84,6 +87,25 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
                 onClick = { vm.saveGoals(Goals(kcal.toInt(), carbs.toInt(), protein.toInt(), fat.toInt(), water.toInt())) },
                 enabled = errors.isEmpty(), modifier = Modifier.fillMaxWidth(),
             ) { Text("Save goals", fontWeight = FontWeight.Bold) }
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("App", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
+            Text("PlateLog ${s.version}", color = p.muted)
+            val update = s.update
+            if (update != null) {
+                Text("Version ${update.versionName} is available.", color = p.text, fontWeight = FontWeight.Bold)
+                if (update.notes.isNotBlank()) Text(update.notes, color = p.muted, fontSize = 13.sp)
+                Button(onClick = { Updates.installIntent(context).send() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Install update", fontWeight = FontWeight.Bold)
+                }
+            } else {
+                s.updateStatus?.let { Text(it, color = p.muted, fontSize = 13.sp) }
+                OutlinedButton(onClick = { vm.checkUpdate() }, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
+            }
         }
 
         Column(

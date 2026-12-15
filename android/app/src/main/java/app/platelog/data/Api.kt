@@ -50,6 +50,16 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
             }
         }
 
+    /** A signed-in GET connection for streaming (app updates). Blocking: call from a worker. Null when signed out. */
+    fun open(path: String, timeoutMs: Int = 60_000): HttpURLConnection? {
+        val c = cookie ?: return null
+        return (URL(base + "api/" + path).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = timeoutMs
+            setRequestProperty("Cookie", "$COOKIE_NAME=$c")
+        }
+    }
+
     private fun errorText(r: Reply) = runCatching { JSONObject(r.text).optString("error") }.getOrNull()?.ifEmpty { null }
 
     /** Signs in and keeps the session cookie. Throws with a message the screen can show. */

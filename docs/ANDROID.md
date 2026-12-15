@@ -100,14 +100,13 @@ Same rule as Expense Tracker: the repository is public.
 ## Plan
 
 1. Pick a direction (or a mix) and the widget set. **Done: A, many sizes.**
-2. Server: `POST /api/ai` (AI on the server). **Done**; the web app uses it too. App updates (`/api/app/latest`,
-   `/api/app/download`) follow with the first release.
+2. Server: `POST /api/ai` (AI on the server). **Done**; the web app uses it too.
 3. App skeleton: sign-in, today screen, sync with the send queue, tests for the queue. **Done** (`android/`):
    the local copy is a JSON file (the same shape the server sends), so Room was not needed.
 4. Capture: CameraX photo flow (up to 3 photos + note), barcode scanner, review screen with editable numbers.
 5. Widgets in many sizes (2x1, 2x2, 4x1, 4x2, 4x4), then widget settings.
 6. Rest of the features: favorites, quick add, water, weight, goals, AI ideas.
-7. Signed release, self-update, install on the phone.
+7. Signed release, self-update, install on the phone. **Done** (0.3): same updater as the expense tracker app.
 
 Every step is committed and pushed to this repository.
 
@@ -127,3 +126,18 @@ platelogServerUrl=https://your-host/platelog/
 ```
 
 Then, in `android/`: `./gradlew testDebugUnitTest assembleDebug`. The APK is in `app/build/outputs/apk/debug/`.
+
+## Releases and in-app updates
+
+The updater works like the expense tracker app's:
+
+- The app checks `GET /api/app/latest` when it opens and every six hours (WorkManager). A newer release shows an
+  "App update available" notification and an "Install update" button in Settings.
+- Tapping it asks once for "Install unknown apps", downloads `GET /api/app/download`, checks size and SHA-256, and
+  hands the APK to Android's installer. Android only installs an APK signed with the same key as the installed app.
+- Publish from `android/`: `.\scripts\publish.ps1 -VersionName 0.4 -Notes "What changed"`. It raises versionCode,
+  runs the tests, builds and verifies the signed APK, uploads it to `~/platelog-server/app-releases/` over SSH
+  (`PLATELOG_SSH=user@host`) and switches `latest.json` last. Commit the version bump afterwards.
+- The release key lives outside the repo; point `PLATELOG_SIGNING` at a properties file with `storeFile`,
+  `storePassword`, `keyAlias` and `keyPassword` (publish.ps1 defaults to `~/android-dev/keys/platelog-signing.properties`).
+  Keep a backup of it: without the same key, phones cannot update and must reinstall.

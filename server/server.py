@@ -11,6 +11,12 @@ API (all JSON, session cookie auth, writes need the header X-PlateLog: 1 against
   PUT  /api/kv/<key>                      settings | water | weights | favorites | products
   PUT  /api/entries/<id>   DELETE /api/entries/<id>
   POST /api/ai {contents, generationConfig}   Gemini generateContent, sent with the server's key (see below)
+  GET  /api/app/latest   GET /api/app/download   newest Android release for the in-app updater (404 until published)
+
+App releases: android/scripts/publish.ps1 puts two files in the releases folder (--releases, default app-releases
+next to this file): latest.json {"version_code", "version_name", "file", "notes"} and the signed APK it names.
+The server measures the APK's SHA-256 itself; the phone checks it after download, and Android only installs an
+APK signed with the same key as the installed app.
 
 AI: set GEMINI_API_KEY (and optionally GEMINI_MODEL, AI_DAILY_LIMIT) in the environment, for example through
 EnvironmentFile= in the systemd unit. The key never reaches a phone or browser.
@@ -42,6 +48,38 @@ MAX_BODY = 5 * 1024 * 1024
 PREFIX = '/platelog'  # tailscale serve may or may not strip its mount path; accept both
 GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 DEFAULT_MODEL = 'gemini-3.5-flash-lite'  # ~3 s per meal photo; gemini-4-hydrogen took 20-98 s in tests
+APK_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.apk$')  # also rules out path separators
+MAX_APK_BYTES = 50 * 1024 * 1024
+_apk_hash: dict = {}
+
+
+def latest_release(folder: Path) -> dict | None:
+    """The published release {version_code, version_name, notes, size, sha256, path}, or None if unusable."""
+    try:
+        # utf-8-sig: Windows PowerShell writes a byte-order mark in front of "utf8" files.
+        meta = json.loads((folder / 'latest.json').read_text(encoding='utf-8-sig'))
+        code, name, file = meta['version_code'], meta['version_name'], meta['file']
+        if isinstance(code, bool) or not isinstance(code, int) or code < 1:
+            return None
+        if not isinstance(name, str) or not 1 <= len(name) <= 40 or not isinstance(file, str) or not APK_NAME.match(file):
+            return None
+        path = folder / file
+        st = path.stat()
+        if not 0 < st.st_size <= MAX_APK_BYTES:
+            return None
+        key = (str(path), st.st_size, st.st_mtime_ns)
+        if key not in _apk_hash:
+            digest = hashlib.sha256()
+            with path.open('rb') as f:
+                for chunk in iter(lambda: f.read(1 << 20), b''):
+                    digest.update(chunk)
+            _apk_hash.clear()  # one release at a time is enough
+            _apk_hash[key] = digest.hexdigest()
+        notes = meta.get('notes', '')
+        return {'version_code': code, 'version_name': name, 'notes': notes[:1000] if isinstance(notes, str) else '',
+                'size': st.st_size, 'sha256': _apk_hash[key], 'path': path}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def gemini_call(model: str, key: str, body: dict) -> tuple[int, bytes]:
@@ -177,8 +215,9 @@ class ApiError(Exception):
 
 
 def make_handler(store: Store, static_dir: Path, ai_key: str = '', ai_model: str = DEFAULT_MODEL,
-                 ai_limit: AiLimiter | None = None):
+                 ai_limit: AiLimiter | None = None, releases: Path | None = None):
     ai_limit = ai_limit or AiLimiter(300)
+    releases = releases or Path(__file__).resolve().parent / 'app-releases'
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
@@ -232,6 +271,16 @@ def make_handler(store: Store, static_dir: Path, ai_key: str = '', ai_model: str
             self.end_headers()
             self.wfile.write(data)
 
+        def send_file(self, path: Path, size: int):
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/vnd.android.package-archive')
+            self.send_header('Content-Length', str(size))
+            self.send_header('Content-Disposition', 'attachment; filename="platelog.apk"')
+            self.end_headers()
+            with path.open('rb') as f:
+                for chunk in iter(lambda: f.read(1 << 16), b''):
+                    self.wfile.write(chunk)
+
         def body(self):
             length = int(self.headers.get('Content-Length') or 0)
             if length > MAX_BODY:
@@ -276,6 +325,13 @@ def make_handler(store: Store, static_dir: Path, ai_key: str = '', ai_model: str
                     return self.send_json(200, {'ok': True})
                 if method == 'POST' and path == '/api/ai':
                     return self.ai(uid)
+                if method == 'GET' and path in ('/api/app/latest', '/api/app/download'):
+                    release = latest_release(releases)
+                    if release is None:
+                        raise ApiError(404, 'No release is published.')
+                    if path == '/api/app/latest':
+                        return self.send_json(200, {k: v for k, v in release.items() if k != 'path'})
+                    return self.send_file(release['path'], release['size'])
                 m = re.fullmatch(r'/api/kv/(\w+)', path)
                 if m and method == 'PUT':
                     if m[1] not in KV_KEYS:
@@ -340,6 +396,7 @@ def main():
     p.add_argument('--port', type=int, default=8795)
     p.add_argument('--db', default=str(here / 'platelog.db'))
     p.add_argument('--static', default=str(here.parent / 'dist'))
+    p.add_argument('--releases', default=str(here / 'app-releases'))
     a = p.parse_args()
     store = Store(a.db)
     if a.command in ('adduser', 'passwd'):
@@ -356,7 +413,8 @@ def main():
         return
     handler = make_handler(store, Path(a.static), ai_key=os.environ.get('GEMINI_API_KEY', ''),
                            ai_model=os.environ.get('GEMINI_MODEL') or DEFAULT_MODEL,
-                           ai_limit=AiLimiter(int(os.environ.get('AI_DAILY_LIMIT') or 300)))
+                           ai_limit=AiLimiter(int(os.environ.get('AI_DAILY_LIMIT') or 300)),
+                           releases=Path(a.releases))
     server = http.server.ThreadingHTTPServer(('127.0.0.1', a.port), handler)
     print(f'PlateLog on http://127.0.0.1:{a.port}', file=sys.stderr)
     server.serve_forever()

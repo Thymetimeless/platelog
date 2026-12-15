@@ -27,7 +27,10 @@ class ApiTest(unittest.TestCase):
         cls.gemini_calls = []
         server.gemini_call = lambda model, key, body: (cls.gemini_calls.append((model, key, body)) or
                                                        (200, b'{"candidates": []}'))
-        handler = server.make_handler(cls.store, static, ai_key='test-key', ai_model='test-model', ai_limit=server.AiLimiter(2))
+        cls.releases = Path(cls.tmp.name) / 'app-releases'
+        cls.releases.mkdir()
+        handler = server.make_handler(cls.store, static, ai_key='test-key', ai_model='test-model', ai_limit=server.AiLimiter(2),
+                                      releases=cls.releases)
         cls.httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
         cls.base = f'http://127.0.0.1:{cls.httpd.server_port}/platelog'
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -103,6 +106,25 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/ai', {'nope': 1}, token=token)[0], 400)
         self.call('POST', '/api/ai', body, token=token)  # 2nd allowed call today
         self.assertEqual(self.call('POST', '/api/ai', body, token=token)[0], 429)
+
+    def test_app_release_needs_session_and_valid_files(self):
+        self.assertEqual(self.call('GET', '/api/app/latest')[0], 401)
+        token = self.login('bob', 'pw-bob')
+        self.assertEqual(self.call('GET', '/api/app/latest', token=token)[0], 404)  # nothing published
+        apk = b'PK-fake-apk' * 100
+        (self.releases / 'platelog-3.apk').write_bytes(apk)
+        meta = {'version_code': 3, 'version_name': '0.3', 'file': 'platelog-3.apk', 'notes': 'Goals'}
+        (self.releases / 'latest.json').write_bytes(b'\xef\xbb\xbf' + json.dumps(meta).encode())  # PowerShell's BOM
+        status, got, _ = self.call('GET', '/api/app/latest', token=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(got, {'version_code': 3, 'version_name': '0.3', 'notes': 'Goals', 'size': len(apk),
+                               'sha256': __import__('hashlib').sha256(apk).hexdigest()})
+        req = urllib.request.Request(self.base + '/api/app/download', headers={'Cookie': f'{server.COOKIE}={token}'})
+        with urllib.request.urlopen(req) as r:
+            self.assertEqual(r.read(), apk)
+        meta['file'] = '../test.db'  # never serve anything outside the folder
+        (self.releases / 'latest.json').write_text(json.dumps(meta))
+        self.assertEqual(self.call('GET', '/api/app/download', token=token)[0], 404)
 
     def test_bulk_upload_and_logout(self):
         a = self.login('carol', 'pw-carol')
