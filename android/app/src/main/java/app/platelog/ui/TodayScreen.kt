@@ -76,7 +76,7 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
     }
         Row(
             Modifier.align(Alignment.BottomEnd).padding(20.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(p.gradA, p.gradB))).clickable(onClick = vm::startAdd)
+                .background(Brush.linearGradient(listOf(p.gradA, p.gradB))).clickable { vm.startAdd() }
                 .padding(horizontal = 22.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { Text("+  Log food", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) }

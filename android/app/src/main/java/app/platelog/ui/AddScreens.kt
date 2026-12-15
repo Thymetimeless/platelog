@@ -87,6 +87,21 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
     }
     var scanError by remember { mutableStateOf<String?>(null) }
     val full = a.photos.size >= AppViewModel.MAX_PHOTOS
+    val takePhoto = { Photos.newCameraUri(context).also { cameraUri = it; camera.launch(it) } }
+    val scan = {
+        scanError = null
+        GmsBarcodeScanning.getClient(context).startScan()
+            .addOnSuccessListener { b -> b.rawValue?.let(vm::barcode) }
+            .addOnFailureListener { e -> scanError = "The scanner could not start (${e.message}). Update Google Play services." }
+    }
+    // Opened from the widget's camera or barcode button: start it right away.
+    LaunchedEffect(a.autostart) {
+        when (a.autostart) {
+            "camera" -> takePhoto()
+            "scan" -> scan()
+        }
+        if (a.autostart != null) vm.autostartDone()
+    }
 
     Column(
         Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -110,7 +125,7 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { Photos.newCameraUri(context).also { cameraUri = it; camera.launch(it) } }, enabled = !full, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { takePhoto() }, enabled = !full, modifier = Modifier.weight(1f)) {
                     Text("Take photo")
                 }
                 OutlinedButton(
@@ -128,12 +143,7 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
 
         Section {
             Text("Other ways", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
-            OutlinedButton(onClick = {
-                scanError = null
-                GmsBarcodeScanning.getClient(context).startScan()
-                    .addOnSuccessListener { b -> b.rawValue?.let(vm::barcode) }
-                    .addOnFailureListener { e -> scanError = "The scanner could not start (${e.message}). Update Google Play services." }
-            }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("🏷️ Scan a barcode") }
+            OutlinedButton(onClick = { scan() }, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("🏷️ Scan a barcode") }
             OutlinedButton(onClick = vm::manual, enabled = a.working == null, modifier = Modifier.fillMaxWidth()) { Text("✏️ Enter by hand") }
         }
 

@@ -33,6 +33,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import kotlin.math.roundToInt
 import app.platelog.data.Goals
 import app.platelog.update.Updates
 
@@ -87,6 +92,26 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
                 onClick = { vm.saveGoals(Goals(kcal.toInt(), carbs.toInt(), protein.toInt(), fat.toInt(), water.toInt())) },
                 enabled = errors.isEmpty(), modifier = Modifier.fillMaxWidth(),
             ) { Text("Save goals", fontWeight = FontWeight.Bold) }
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Widget", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
+            Text("Long-press the home screen, tap Widgets, then PlateLog. Resize it: each size has its own layout.", color = p.muted, fontSize = 13.sp)
+            val (theme0, alpha0) = remember { vm.widgetLook() }
+            var theme by rememberSaveable { mutableStateOf(theme0) }
+            var alpha by rememberSaveable { mutableFloatStateOf(alpha0.toFloat()) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("system" to "Auto", "light" to "Light", "dark" to "Dark", "clear" to "Clear").forEach { (key, label) ->
+                    FilterChip(selected = theme == key, onClick = { theme = key; vm.setWidgetLook(theme, alpha.roundToInt()) }, label = { Text(label) })
+                }
+            }
+            if (theme != "clear") {
+                Text("Background ${alpha.roundToInt()}%", color = p.muted, fontSize = 13.sp)
+                Slider(alpha, { alpha = it }, valueRange = 0f..100f, onValueChangeFinished = { vm.setWidgetLook(theme, alpha.roundToInt()) })
+            }
         }
 
         Column(

@@ -1,17 +1,15 @@
 package app.platelog.ui
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.platelog.BuildConfig
-import app.platelog.data.Api
-import app.platelog.data.Disk
+import app.platelog.Diary
+import app.platelog.widget.PlateWidget
+import app.platelog.widget.WidgetLook
 import app.platelog.data.Entry
 import app.platelog.data.Goals
 import app.platelog.data.Me
 import app.platelog.data.Nutrients
-import app.platelog.data.Repo
 import app.platelog.data.streak
 import android.graphics.Bitmap
 import android.net.Uri
@@ -32,18 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.time.LocalDate
 
-/** App files as the diary's storage; each write goes to a temp file first so a crash never leaves half a file. */
-class FileDisk(private val dir: File) : Disk {
-    override fun read(name: String): String? = File(dir, name).takeIf { it.exists() }?.readText()
-    override fun write(name: String, text: String) {
-        val tmp = File(dir, "$name.tmp")
-        tmp.writeText(text)
-        tmp.renameTo(File(dir, name))
-    }
-}
 
 enum class Screen { Loading, Login, Today, Settings, Add, Review }
 
@@ -59,6 +47,7 @@ data class AddState(
     val notes: String = "",
     val source: String = "manual",
     val barcode: String? = null,
+    val autostart: String? = null, // "camera" or "scan" when opened from the widget
 )
 
 data class TodayState(
@@ -85,14 +74,15 @@ data class UiState(
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("platelog", Context.MODE_PRIVATE)
-    private val api = Api(BuildConfig.SERVER_URL, prefs)
-    private val repo = Repo(FileDisk(app.filesDir), api) { _state.update { it.copy(screen = Screen.Login, loginError = SESSION_ENDED) } }
+    private val prefs = Diary.prefs(app)
+    private val api = Diary.api(app)
+    private val repo = Diary.repo(app)
 
     private val _state = MutableStateFlow(UiState(version = Installer.installedVersionName(app), update = Updates.available(app)))
     val state: StateFlow<UiState> = _state
 
     init {
+        Diary.onSignedOut = { _state.update { it.copy(screen = Screen.Login, loginError = SESSION_ENDED) } }
         if (api.hasSession) {
             _state.update { it.copy(screen = Screen.Today, username = prefs.getString(USER, null)) }
             reload()
@@ -123,6 +113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 logged = logged, pending = repo.pending(),
             ))
         }
+        viewModelScope.launch { PlateWidget.redraw(getApplication()) } // the widget shows the same numbers
     }
 
     /** Sends pending changes and loads the server's copy. */
@@ -152,6 +143,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun logout() = viewModelScope.launch {
         api.logout()
         repo.clear()
+        PlateWidget.redraw(getApplication())
         prefs.edit().remove(USER).apply()
         _state.update { UiState(screen = Screen.Login) }
     }
@@ -176,6 +168,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(update = Updates.available(app), updateStatus = status) }
     }
 
+    /** Widget theme (system, light, dark, clear) and background opacity 0..100, redrawn at once. */
+    fun widgetLook(): Pair<String, Int> = (prefs.getString(WidgetLook.THEME, "system") ?: "system") to prefs.getInt(WidgetLook.ALPHA, 100)
+
+    fun setWidgetLook(theme: String, alpha: Int) {
+        prefs.edit().putString(WidgetLook.THEME, theme).putInt(WidgetLook.ALPHA, alpha.coerceIn(0, 100)).apply()
+        viewModelScope.launch { PlateWidget.redraw(getApplication()) }
+    }
+
     fun open(screen: Screen) = _state.update { it.copy(screen = screen) }
 
     fun saveGoals(g: Goals) {
@@ -186,7 +186,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- logging food ----------
     private fun setAdd(f: (AddState) -> AddState) = _state.update { it.copy(add = f(it.add)) }
 
-    fun startAdd() = _state.update { it.copy(screen = Screen.Add, add = AddState()) }
+    fun startAdd(autostart: String? = null) = _state.update { it.copy(screen = Screen.Add, add = AddState(autostart = autostart)) }
+
+    /** Opened from the widget: "camera" or "scan" go straight to the camera or scanner on today's diary. */
+    fun openFrom(what: String?) {
+        if (what == null || !api.hasSession) return
+        showDay(LocalDate.now())
+        startAdd(autostart = what.takeIf { it == "camera" || it == "scan" })
+    }
+
+    fun autostartDone() = setAdd { it.copy(autostart = null) }
 
     fun addPhoto(uri: Uri) = viewModelScope.launch {
         if (_state.value.add.photos.size >= MAX_PHOTOS) return@launch

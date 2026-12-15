@@ -4,7 +4,7 @@ Status: **being built** in the `android/` folder of this repository.
 
 Decisions (2026-12-18):
 
-- Visual direction: **A Â· Coral Pop**.
+- Visual direction: **A Ã‚Â· Coral Pop**.
 - Widgets: **many sizes** (2x1, 2x2, 4x1, 4x2, 4x4), one resizable widget whose layout follows its size.
 - AI: **on the server** (`POST /api/ai`, done in step 2). The app holds no AI key.
 
@@ -23,16 +23,16 @@ Decisions (2026-12-18):
 All four have the same screens and features; they differ in look and in what the first screen puts first.
 Live mockups: [design/android-mockups.html](design/android-mockups.html) (open it in a browser).
 
-### A Â· Coral Pop: continuity with the web app
+### A Ã‚Â· Coral Pop: continuity with the web app
 ![Option A](design/option-a-coral-pop.png)
 
-### B Â· Midnight Rings: dark, one glance tells the day
+### B Ã‚Â· Midnight Rings: dark, one glance tells the day
 ![Option B](design/option-b-midnight-rings.png)
 
-### C Â· Snap Journal: camera first, the day as a photo feed
+### C Ã‚Â· Snap Journal: camera first, the day as a photo feed
 ![Option C](design/option-c-snap-journal.png)
 
-### D Â· Coach: numbers and trends for training goals
+### D Ã‚Â· Coach: numbers and trends for training goals
 ![Option D](design/option-d-coach.png)
 
 | | A Coral Pop | B Midnight Rings | C Snap Journal | D Coach |
@@ -57,7 +57,7 @@ Built with Jetpack Glance, like the Expense Tracker widget. Resizable; the conte
 |---|---|---|
 | 2x2 | kcal left (ring, rings or number, per direction) | camera, or opens the app |
 | 4x2 | kcal left + protein, carbs, fat + one line (last meal or protein to go) | camera, barcode, +1 glass of water |
-| 4x1 (optional) | one line: "724 kcal left Â· Protein 52 g to go" | opens the app |
+| 4x1 (optional) | one line: "724 kcal left Ã‚Â· Protein 52 g to go" | opens the app |
 
 - Updates right after every change in the app, and every 30 minutes otherwise (WorkManager), so it is right after
   midnight too.
@@ -104,7 +104,7 @@ Same rule as Expense Tracker: the repository is public.
 3. App skeleton: sign-in, today screen, sync with the send queue, tests for the queue. **Done** (`android/`):
    the local copy is a JSON file (the same shape the server sends), so Room was not needed.
 4. Capture: photo flow (up to 3 photos + note, camera or gallery), describe a meal, barcode scanner (Google code scanner + Open Food Facts), manual entry, review screen with editable numbers. **Done** (0.4); reading a nutrition label by photo is still web only.
-5. Widgets in many sizes (2x1, 2x2, 4x1, 4x2, 4x4), then widget settings.
+5. Widgets in many sizes (2x1, 2x2, 4x1, 4x2, 4x4), then widget settings. **Done** (0.5): one resizable Glance widget; theme and background in Settings.
 6. Rest of the features: favorites, quick add, water, weight, goals, AI ideas.
 7. Signed release, self-update, install on the phone. **Done** (0.3): same updater as the expense tracker app.
 

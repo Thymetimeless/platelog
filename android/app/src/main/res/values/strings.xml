@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PlateLog</string>
+    <string name="widget_label">PlateLog today</string>
+    <string name="widget_description">Calories left, carbs, protein and fat, with buttons for a meal photo, a barcode and water. Resize it: every size has its own layout.</string>
 </resources>

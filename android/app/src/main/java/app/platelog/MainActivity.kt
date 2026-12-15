@@ -1,7 +1,9 @@
 package app.platelog
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import androidx.glance.action.ActionParameters
 import android.os.Bundle
 import app.platelog.update.UpdateWorker
 import androidx.activity.ComponentActivity
@@ -41,6 +43,7 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         UpdateWorker.schedule(this)
+        if (savedInstanceState == null) handle(intent)
         // Pick up changes from other devices whenever the app comes back to the front.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.sync(); vm.checkUpdate() } }
         setContent {
@@ -58,7 +61,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
-        const val ASKED_NOTIFICATIONS = "asked_notification_permission"
+    /** The widget's buttons open the app with an extra saying what to start (camera, scan). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        val what = intent?.getStringExtra(OPEN) ?: return
+        intent.removeExtra(OPEN) // not again after rotation
+        vm.openFrom(what)
+    }
+
+    companion object {
+        private const val ASKED_NOTIFICATIONS = "asked_notification_permission"
+        const val OPEN = "open"
+        val OPEN_KEY = ActionParameters.Key<String>(OPEN)
     }
 }

@@ -18,8 +18,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import app.platelog.BuildConfig
-import app.platelog.data.Api
+import app.platelog.Diary
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -33,8 +32,8 @@ object Updates {
     private const val CHANNEL = "updates"
     private const val KEY = "update_info"
 
-    fun api(context: Context) = Api(BuildConfig.SERVER_URL, prefs(context))
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("platelog", Context.MODE_PRIVATE)
+    fun api(context: Context) = Diary.api(context)
+    private fun prefs(context: Context) = Diary.prefs(context)
 
     /** The newer release the server offered at the last check, or null. */
     fun available(context: Context): UpdateInfo? =

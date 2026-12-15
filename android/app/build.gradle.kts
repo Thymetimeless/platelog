@@ -25,8 +25,8 @@ android {
         applicationId = "app.platelog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
     }
 
@@ -76,7 +76,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("androidx.work:work-runtime-ktx:2.9.1") // update checks every six hours
+    implementation("androidx.work:work-runtime-ktx:2.9.1") // update checks, widget refresh
+    // Home-screen widget, written like the Compose screens (same version as the expense tracker app).
+    implementation("androidx.glance:glance-appwidget:1.1.1")
     // Google's barcode scanner UI (EAN/UPC, GS1 DataMatrix, QR); runs in Play services, so no camera permission is needed.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
