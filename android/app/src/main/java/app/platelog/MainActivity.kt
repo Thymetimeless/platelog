@@ -1,0 +1,44 @@
+package app.platelog
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.platelog.ui.AppViewModel
+import app.platelog.ui.LocalPalette
+import app.platelog.ui.LoginScreen
+import app.platelog.ui.PlateLogTheme
+import app.platelog.ui.Screen
+import app.platelog.ui.TodayScreen
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // Pick up changes from other devices whenever the app comes back to the front.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.sync() } }
+        setContent {
+            PlateLogTheme {
+                val s by vm.state.collectAsStateWithLifecycle()
+                when (s.screen) {
+                    Screen.Loading -> Box(Modifier.fillMaxSize().background(LocalPalette.current.bg))
+                    Screen.Login -> LoginScreen(s.loginError, s.busy, vm::login)
+                    Screen.Today -> TodayScreen(s, vm)
+                }
+            }
+        }
+    }
+}

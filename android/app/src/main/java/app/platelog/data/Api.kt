@@ -1,0 +1,104 @@
+package app.platelog.data
+
+import android.content.SharedPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Result of asking the server who is signed in. */
+sealed interface Me {
+    data class SignedIn(val username: String) : Me
+    data object SignedOut : Me
+    data object Offline : Me
+}
+
+/**
+ * HTTP client for the PlateLog server API (server/server.py). The session cookie from sign-in is the only
+ * credential; the password is never stored. [base] ends with "/", for example https://host/platelog/.
+ */
+class Api(private val base: String, private val prefs: SharedPreferences) : Remote {
+    private var cookie: String?
+        get() = prefs.getString(COOKIE, null)
+        set(v) = prefs.edit().apply { if (v == null) remove(COOKIE) else putString(COOKIE, v) }.apply()
+
+    val hasSession get() = cookie != null
+
+    private class Reply(val status: Int, val text: String, val setCookie: List<String>)
+
+    private suspend fun call(method: String, path: String, body: String? = null, timeoutMs: Int = 20_000): Reply =
+        withContext(Dispatchers.IO) {
+            val conn = URL(base + "api/" + path).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = method
+                conn.connectTimeout = 15_000
+                conn.readTimeout = timeoutMs
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("X-PlateLog", "1") // the server's CSRF check for writes
+                cookie?.let { conn.setRequestProperty("Cookie", "$COOKIE_NAME=$it") }
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.outputStream.use { it.write(body.toByteArray()) }
+                }
+                val status = conn.responseCode
+                val stream = if (status >= 400) conn.errorStream else conn.inputStream
+                Reply(status, stream?.bufferedReader()?.use { it.readText() } ?: "", conn.headerFields["Set-Cookie"].orEmpty())
+            } finally {
+                conn.disconnect()
+            }
+        }
+
+    private fun errorText(r: Reply) = runCatching { JSONObject(r.text).optString("error") }.getOrNull()?.ifEmpty { null }
+
+    /** Signs in and keeps the session cookie. Throws with a message the screen can show. */
+    suspend fun login(username: String, password: String): String {
+        val r = try {
+            call("POST", "login", JSONObject().put("username", username).put("password", password).toString())
+        } catch (e: IOException) {
+            throw IOException("Cannot reach the PlateLog server. Is Tailscale on?", e)
+        }
+        if (r.status != 200) throw IOException(errorText(r) ?: "Sign-in failed (${r.status})")
+        cookie = r.setCookie.firstNotNullOfOrNull { Regex("$COOKIE_NAME=([^;]+)").find(it)?.groupValues?.get(1) }
+            ?: throw IOException("The server did not start a session.")
+        return JSONObject(r.text).optString("username", username)
+    }
+
+    suspend fun me(): Me {
+        if (cookie == null) return Me.SignedOut
+        return try {
+            val r = call("GET", "me")
+            when (r.status) {
+                200 -> Me.SignedIn(JSONObject(r.text).optString("username"))
+                401 -> Me.SignedOut.also { cookie = null }
+                else -> Me.Offline
+            }
+        } catch (e: IOException) {
+            Me.Offline
+        }
+    }
+
+    suspend fun logout() {
+        runCatching { call("POST", "logout") }
+        cookie = null
+    }
+
+    override suspend fun send(op: Op): Int = try {
+        call(op.method, op.path, op.body).status
+    } catch (e: IOException) {
+        -1
+    }
+
+    override suspend fun data(): JSONObject? = try {
+        val r = call("GET", "data")
+        if (r.status == 200) JSONObject(r.text) else null
+    } catch (e: IOException) {
+        null
+    }
+
+    companion object {
+        private const val COOKIE = "session"
+        private const val COOKIE_NAME = "platelog_session"
+    }
+}

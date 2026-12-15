@@ -102,9 +102,10 @@ Same rule as Expense Tracker: the repository is public.
 1. Pick a direction (or a mix) and the widget set. **Done: A, many sizes.**
 2. Server: `POST /api/ai` (AI on the server). **Done**; the web app uses it too. App updates (`/api/app/latest`,
    `/api/app/download`) follow with the first release.
-3. App skeleton: sign-in, today screen, sync with Room and the send queue, tests for the queue and GS1 parsing.
+3. App skeleton: sign-in, today screen, sync with the send queue, tests for the queue. **Done** (`android/`):
+   the local copy is a JSON file (the same shape the server sends), so Room was not needed.
 4. Capture: CameraX photo flow (up to 3 photos + note), barcode scanner, review screen with editable numbers.
-5. Widgets: 2x2 and 4x2, then widget settings.
+5. Widgets in many sizes (2x1, 2x2, 4x1, 4x2, 4x4), then widget settings.
 6. Rest of the features: favorites, quick add, water, weight, goals, AI ideas.
 7. Signed release, self-update, install on the phone.
 
@@ -116,3 +117,13 @@ Every step is committed and pushed to this repository.
 2. Widgets: are 2x2 and 4x2 enough, or also the 4x1 line?
 3. AI on the server (recommended) or keep the key in the app?
 4. Direction C only: keep meal photos (phone only, or also on the server)?
+
+## Build the app
+
+Needs JDK 17 and the Android SDK. Put your server address in `~/.gradle/gradle.properties` (not in the repo):
+
+```
+platelogServerUrl=https://your-host/platelog/
+```
+
+Then, in `android/`: `./gradlew testDebugUnitTest assembleDebug`. The APK is in `app/build/outputs/apk/debug/`.
