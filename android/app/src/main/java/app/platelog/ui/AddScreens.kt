@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.platelog.data.FoodItem
@@ -352,7 +353,8 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
         if (editing != null) Text("Logged ${editing.date} at ${editing.time}", color = p.muted, fontSize = 13.sp)
         if (a.notes.isNotBlank()) Text(a.notes, color = p.muted, fontSize = 13.sp)
         // A barcode Open Food Facts did not know: reading the label is quicker than typing it.
-        if (editing == null && a.source == "barcode" && drafts.all { it.kcal.toDoubleOrNull() == 0.0 }) {
+        val unknown = editing == null && a.source == "barcode" && drafts.all { it.kcal.toDoubleOrNull() == 0.0 }
+        if (unknown) {
             SoftButton("📄 Read the nutrition label instead", p.carbsBg, Modifier.fillMaxWidth()) { vm.labelFor(a.barcode) }
         }
 
@@ -387,6 +389,11 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
             vm.saveItems(drafts.map { it.toItem() })
         }
         if (editing != null) SoftButton("🗑️ Delete this food", p.proteinBg, Modifier.fillMaxWidth()) { confirmDelete = true }
+        // A scanned product whose data looks wrong: the only way to correct it is to photograph its label.
+        if (a.source == "barcode" && editing == null && !unknown) {
+            Text("Wrong data?", color = p.muted, fontSize = 14.sp, textDecoration = TextDecoration.Underline,
+                modifier = Modifier.align(Alignment.CenterHorizontally).clickable { vm.labelFor(a.barcode) }.padding(12.dp))
+        }
     }
 
     if (confirmDelete && editing != null) {
