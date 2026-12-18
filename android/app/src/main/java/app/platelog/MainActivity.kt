@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.platelog.ui.AddScreen
 import app.platelog.ui.AppViewModel
+import app.platelog.ui.ContributeScreen
 import app.platelog.ui.ReviewScreen
 import app.platelog.ui.IdeasScreen
 import app.platelog.ui.LocalPalette
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Add -> AddScreen(s, vm)
                     Screen.Review -> ReviewScreen(s, vm)
                     Screen.Ideas -> IdeasScreen(s, vm)
+                    Screen.Contribute -> ContributeScreen(s, vm)
                 }
             }
         }

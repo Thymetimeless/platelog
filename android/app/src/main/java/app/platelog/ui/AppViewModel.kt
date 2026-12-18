@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 
-enum class Screen { Loading, Login, Today, Settings, Add, Review, Ideas }
+enum class Screen { Loading, Login, Today, Settings, Add, Review, Ideas, Contribute }
 
 /** A photo waiting to be analyzed: the JPEG sent to the AI and a small preview. */
 class Photo(val jpegBase64: String, val preview: Bitmap)
@@ -51,6 +51,8 @@ data class AddState(
     val notes: String = "",
     val source: String = "manual",
     val barcode: String? = null,
+    val notFound: String? = null, // a code Open Food Facts could not give us values for; the barcode card shows why
+    val notFoundNoValues: Boolean = false, // true: the product exists but has no nutrition values
     val autostart: String? = null, // "camera", "scan" or "label": start it as soon as the add screen opens
     val editing: Entry? = null, // set when the review screen edits a logged entry
     val results: List<Product>? = null, // Open Food Facts search results
@@ -242,16 +244,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             setAdd { it.copy(error = "That code has no product number. Scan the barcode on the pack.") }
             return@launch
         }
-        setAdd { it.copy(working = "Looking up $code", error = null) }
+        setAdd { it.copy(working = "Looking up $code", error = null, notFound = null, notFoundNoValues = false) }
         try {
             val p = OpenFoodFacts.lookup(code)
             val grams = p?.defaultGrams() ?: 100.0
             val n = p?.nutrientsFor(grams)
             if (p == null || n == null) {
-                // Not in the database (or no nutrition values): the user fills in the label values.
-                setAdd { it.copy(working = null, items = listOf(FoodItem(p?.displayName() ?: "", grams, Nutrients.ZERO)), notes =
-                    "Product $code is not in Open Food Facts${if (p != null) " without nutrition values" else ""}. Copy the values from the label.",
-                    source = "barcode", barcode = code) }
+                // Not in the database (or no nutrition values): stay on the barcode card and say so.
+                setAdd { it.copy(working = null, notFound = code, notFoundNoValues = p != null, barcode = code) }
+                return@launch
             } else {
                 setAdd { it.copy(working = null, items = listOf(FoodItem(p.displayName(), grams, n)), notes =
                     listOfNotNull(p.servingGrams?.let { g -> "One serving is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
@@ -289,6 +290,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             setAdd { it.copy(working = null, error = e.message ?: "Search failed.") }
         }
+    }
+
+    /** Opens the "Add to Open Food Facts" screen for a code Open Food Facts does not know (null: no code yet). */
+    fun startContribute(code: String?) {
+        setAdd { it.copy(barcode = code ?: it.barcode) }
+        open(Screen.Contribute)
     }
 
     /** Back to the add screen to photograph the label of a product Open Food Facts does not know. */

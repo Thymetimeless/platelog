@@ -168,6 +168,20 @@ object Gtin {
         return (10 - sum % 10) % 10 == d.last()
     }
 
+    /** Result of checking a typed barcode: the normalized code, or a message saying why it was refused. */
+    data class Typed(val code: String? = null, val error: String? = null)
+
+    fun parseTyped(input: String): Typed {
+        val s = input.filterNot { it.isWhitespace() }
+        return when {
+            s.isEmpty() -> Typed(error = "Type the number printed under the barcode.")
+            !s.all { it in '0'..'9' } -> Typed(error = "Use digits only.")
+            s.length !in listOf(8, 12, 13, 14) -> Typed(error = "A barcode number has 8, 12, 13 or 14 digits; this one has ${s.length}.")
+            !isValid(s) -> Typed(error = "The last digit does not fit the others. Check the number under the barcode.")
+            else -> Typed(code = normalize(s))
+        }
+    }
+
     /** GTIN-14/13/12/8 -> the shortest standard form (EAN-8, or 13 digits for EAN-13/UPC-A). */
     fun normalize(code: String): String = when {
         code.length == 14 && code.startsWith("000000") -> code.substring(6)

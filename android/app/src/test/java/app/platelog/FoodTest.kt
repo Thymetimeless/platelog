@@ -19,6 +19,15 @@ class FoodTest {
         assertNull(Gtin.extract("https://example.com"))
     }
 
+    @Test fun typedBarcodeIsValidatedAndNormalized() {
+        assertEquals("8851959132012", Gtin.parseTyped(" 8851959132012 ").code)
+        assertEquals("0036000291452", Gtin.parseTyped("036000291452").code) // UPC-A -> EAN-13
+        assertTrue(Gtin.parseTyped("8851959132013").error!!.contains("last digit")) // bad check digit
+        assertTrue(Gtin.parseTyped("88519").error!!.contains("5"))
+        assertTrue(Gtin.parseTyped("8851959132O12").error!!.contains("digits only"))
+        assertNull(Gtin.parseTyped("").code)
+    }
+
     @Test fun mealRequestCarriesImagesPromptAndSchema() {
         val body = MealAi.request(listOf("AAAA", "BBBB"), "less rice")
         val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")

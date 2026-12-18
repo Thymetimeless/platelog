@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -42,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,11 +54,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.platelog.data.FoodItem
+import app.platelog.data.Gtin
 import app.platelog.data.Nutrients
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.delay
@@ -85,7 +91,10 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
     val a = s.add
     val context = LocalContext.current
     // Which way of adding is open: null shows the tiles and quick picks (like the web app's "Add food" grid).
-    var mode by rememberSaveable { mutableStateOf<String?>(null) }
+    var mode by rememberSaveable { mutableStateOf<String?>(if (a.notFound != null) "barcode" else null) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var typedError by remember { mutableStateOf<String?>(null) }
+    val typing = remember { FocusRequester() }
     var note by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -97,6 +106,7 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
     val full = a.photos.size >= AppViewModel.MAX_PHOTOS
     val takePhoto = { mode = "photo"; Photos.newCameraUri(context).also { cameraUri = it; camera.launch(it) } }
     val scan = {
+        mode = "barcode" // cancelling the scanner leaves the user on the barcode card
         scanError = null
         GmsBarcodeScanning.getClient(context).startScan()
             .addOnSuccessListener { b -> b.rawValue?.let(vm::barcode) }
@@ -117,98 +127,147 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
         if (a.autostart != null) vm.autostartDone()
     }
 
-    Column(
-        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        TopBar("Add food") { if (mode != null && a.photos.isEmpty()) mode = null else vm.open(Screen.Today) }
-        a.working?.let { Working(it) }
-        (a.error ?: scanError)?.let { Text(it, color = p.danger) }
+    // Content scrolls in the weighted area; the underlined links stay pinned at the very bottom.
+    Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding()) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            TopBar("Add food") { if (mode != null && a.photos.isEmpty()) mode = null else vm.open(Screen.Today) }
+            a.working?.let { Working(it) }
+            (a.error ?: scanError)?.let { Text(it, color = p.danger) }
 
-        val busy = a.working != null
-        when (if (a.photos.isNotEmpty() && mode == null) "photo" else mode) { // photos waiting: keep their card open
-            "photo" -> ModeCard("📷", "Meal photo", p.peachBg) {
-                Text("Add up to ${AppViewModel.MAX_PHOTOS} photos and a description, then analyze them together.", color = p.muted, fontSize = 13.sp)
-                if (a.photos.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    a.photos.forEachIndexed { i, photo ->
-                        Box {
-                            Image(photo.preview.asImageBitmap(), "Photo ${i + 1}", Modifier.size(92.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).clip(CircleShape).background(p.text.copy(alpha = 0.7f))
-                                    .clickable { vm.removePhoto(i) }.semantics { contentDescription = "Remove photo ${i + 1}" },
-                                contentAlignment = Alignment.Center,
-                            ) { Text("✕", color = p.bg, fontSize = 14.sp) }
+            val busy = a.working != null
+            when (if (a.photos.isNotEmpty() && mode == null) "photo" else mode) { // photos waiting: keep their card open
+                "photo" -> ModeCard("📷", "Meal photo", p.peachBg) {
+                    Text("Add up to ${AppViewModel.MAX_PHOTOS} photos and a description, then analyze them together.", color = p.muted, fontSize = 13.sp)
+                    if (a.photos.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        a.photos.forEachIndexed { i, photo ->
+                            Box {
+                                Image(photo.preview.asImageBitmap(), "Photo ${i + 1}", Modifier.size(92.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).clip(CircleShape).background(p.text.copy(alpha = 0.7f))
+                                        .clickable { vm.removePhoto(i) }.semantics { contentDescription = "Remove photo ${i + 1}" },
+                                    contentAlignment = Alignment.Center,
+                                ) { Text("✕", color = p.bg, fontSize = 14.sp) }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SoftButton(if (a.photos.isEmpty()) "📷 Take photo" else "📷 Add another", p.peachBg, Modifier.weight(1f), enabled = !full && !busy) { takePhoto() }
+                        SoftButton("🖼️ Gallery", p.skyBg, Modifier.weight(1f), enabled = !full && !busy) {
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                    }
+                    OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), minLines = 2, shape = RoundedCornerShape(16.dp),
+                        label = { Text("Description (optional)") }, placeholder = { Text("Less rice, no sugar, shared with a friend") })
+                    GradientButton("✨ Analyze", enabled = !busy && a.photos.isNotEmpty()) { vm.analyze(note) }
+                }
+                "describe" -> ModeCard("✍️", "Describe a meal", p.violetBg) {
+                    OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), minLines = 3, shape = RoundedCornerShape(16.dp),
+                        label = { Text("What did you eat?") }, placeholder = { Text("2 fried eggs on rice and an iced latte") })
+                    GradientButton("✨ Estimate", enabled = !busy && note.isNotBlank()) { vm.analyze(note) }
+                }
+                "label" -> ModeCard("📄", "Nutrition label", p.carbsBg) {
+                    Text("Photograph the nutrition table straight on. The AI reads the values for you to check.", color = p.muted, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SoftButton("📷 Take photo", p.carbsBg, Modifier.weight(1f), enabled = !busy) { takeLabel() }
+                        SoftButton("🖼️ Gallery", p.skyBg, Modifier.weight(1f), enabled = !busy) {
+                            labelPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftButton(if (a.photos.isEmpty()) "📷 Take photo" else "📷 Add another", p.peachBg, Modifier.weight(1f), enabled = !full && !busy) { takePhoto() }
-                    SoftButton("🖼️ Gallery", p.skyBg, Modifier.weight(1f), enabled = !full && !busy) {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }
-                }
-                OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), minLines = 2, shape = RoundedCornerShape(16.dp),
-                    label = { Text("Description (optional)") }, placeholder = { Text("Less rice, no sugar, shared with a friend") })
-                GradientButton("✨ Analyze", enabled = !busy && a.photos.isNotEmpty()) { vm.analyze(note) }
-            }
-            "describe" -> ModeCard("✍️", "Describe a meal", p.violetBg) {
-                OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), minLines = 3, shape = RoundedCornerShape(16.dp),
-                    label = { Text("What did you eat?") }, placeholder = { Text("2 fried eggs on rice and an iced latte") })
-                GradientButton("✨ Estimate", enabled = !busy && note.isNotBlank()) { vm.analyze(note) }
-            }
-            "label" -> ModeCard("📄", "Nutrition label", p.carbsBg) {
-                Text("Photograph the nutrition table straight on. The AI reads the values for you to check.", color = p.muted, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftButton("📷 Take photo", p.carbsBg, Modifier.weight(1f), enabled = !busy) { takeLabel() }
-                    SoftButton("🖼️ Gallery", p.skyBg, Modifier.weight(1f), enabled = !busy) {
-                        labelPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }
+                "barcode" -> ModeCard("🏷️", "Barcode", p.skyBg) {
+                GradientButton("Scan barcode", enabled = !busy) { scan() }
+                Text("or type the number printed under the barcode", color = p.muted, fontSize = 13.sp)
+                OutlinedTextField(typed, { typed = it.filter(Char::isDigit).take(14); typedError = null }, Modifier.fillMaxWidth().focusRequester(typing),
+                    singleLine = true, shape = RoundedCornerShape(16.dp), label = { Text("Barcode number") }, isError = typedError != null,
+                    supportingText = typedError?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { lookUp(typed, busy, vm) { typedError = it } }))
+                SoftButton("Look up", p.skyBg, Modifier.fillMaxWidth(), enabled = !busy && typed.isNotEmpty()) { lookUp(typed, busy, vm) { typedError = it } }
+                a.notFound?.let {
+                    Text(if (a.notFoundNoValues) "Product $it has no nutrition values yet." else "Product $it is not in Open Food Facts yet.", color = p.text, fontWeight = FontWeight.Bold)
                 }
             }
             "search" -> ModeCard("🔍", "Search", p.greenBg) {
-                OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
-                    label = { Text("Food or product name") })
-                if (query.isNotBlank()) SoftButton("Search Open Food Facts for \"${query.trim()}\"", p.greenBg, Modifier.fillMaxWidth(), enabled = !busy) {
-                    vm.searchOnline(query)
+                    OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+                        label = { Text("Food or product name") })
+                    if (query.isNotBlank()) SoftButton("Search Open Food Facts for \"${query.trim()}\"", p.greenBg, Modifier.fillMaxWidth(), enabled = !busy) {
+                        vm.searchOnline(query)
+                    }
+                    a.results?.forEach { r ->
+                        FoodChoice(r.displayName(), r.defaultGrams(), r.nutrientsFor(r.defaultGrams())?.kcal ?: 0.0, p.greenBg) { vm.pickProduct(r, "search") }
+                    }
                 }
-                a.results?.forEach { r ->
-                    FoodChoice(r.displayName(), r.defaultGrams(), r.nutrientsFor(r.defaultGrams())?.kcal ?: 0.0, p.greenBg) { vm.pickProduct(r, "search") }
+                else -> {
+                    // The tiles, three per row, each with its own pastel colour (web app: .actions).
+                    val tiles = listOf(
+                        Tile("📷", "Photo", p.peachBg) { mode = "photo" },
+                        Tile("🏷️", "Barcode", p.skyBg) { mode = "barcode" },
+                        Tile("✍️", "Describe", p.violetBg) { mode = "describe" },
+                        Tile("🔍", "Search", p.greenBg) { mode = "search" },
+                        Tile("📄", "Label", p.carbsBg) { mode = "label" },
+                        Tile("✏️", "By hand", p.proteinBg) { vm.manual() },
+                    )
+                    tiles.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { TileButton(it, Modifier.weight(1f), enabled = !busy) } }
+                    }
                 }
             }
-            else -> {
-                // The tiles, three per row, each with its own pastel colour (web app: .actions).
-                val tiles = listOf(
-                    Tile("📷", "Photo", p.peachBg) { mode = "photo" },
-                    Tile("🏷️", "Barcode", p.skyBg) { scan() },
-                    Tile("✍️", "Describe", p.violetBg) { mode = "describe" },
-                    Tile("🔍", "Search", p.greenBg) { mode = "search" },
-                    Tile("📄", "Label", p.carbsBg) { mode = "label" },
-                    Tile("✏️", "By hand", p.proteinBg) { vm.manual() },
-                )
-                tiles.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { TileButton(it, Modifier.weight(1f), enabled = !busy) } }
-                }
-            }
-        }
 
-        // Quick picks: favorites and recent foods, filtered by the search text when searching.
-        if (mode == null || mode == "search") {
-            val q = if (mode == "search") query.trim().lowercase() else ""
-            val favs = s.today.favorites.filter { q.isEmpty() || q in it.name.lowercase() }
-            val recent = s.today.recent.filter { q.isEmpty() || q in it.name.lowercase() }
-            if (favs.isNotEmpty()) {
-                Text("⭐ Favorites", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
-                favs.take(if (q.isEmpty()) 6 else 20).forEach { f ->
-                    FoodChoice(f.name, f.grams, f.nutrients.kcal, p.proteinBg) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source) }
+            // Quick picks: favorites and recent foods, filtered by the search text when searching.
+            if (mode == null || mode == "search") {
+                val q = if (mode == "search") query.trim().lowercase() else ""
+                val favs = s.today.favorites.filter { q.isEmpty() || q in it.name.lowercase() }
+                val recent = s.today.recent.filter { q.isEmpty() || q in it.name.lowercase() }
+                if (favs.isNotEmpty()) {
+                    Text("⭐ Favorites", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
+                    favs.take(if (q.isEmpty()) 6 else 20).forEach { f ->
+                        FoodChoice(f.name, f.grams, f.nutrients.kcal, p.proteinBg) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source) }
+                    }
                 }
-            }
-            if (recent.isNotEmpty()) {
-                Text("🕘 Recent", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
-                recent.take(if (q.isEmpty()) 8 else 20).forEach { e ->
-                    FoodChoice(e.name, e.grams, e.nutrients.kcal, p.peachBg) { vm.pick(FoodItem(e.name, e.grams ?: 0.0, e.nutrients), e.source, e.barcode) }
+                if (recent.isNotEmpty()) {
+                    Text("🕘 Recent", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
+                    recent.take(if (q.isEmpty()) 8 else 20).forEach { e ->
+                        FoodChoice(e.name, e.grams, e.nutrients.kcal, p.peachBg) { vm.pick(FoodItem(e.name, e.grams ?: 0.0, e.nutrients), e.source, e.barcode) }
+                    }
                 }
             }
         }
+        if (mode == "barcode" && a.notFound != null) BottomLinks(
+            "Enter number manually" to { typing.requestFocus() },
+            "Add to Open Food Facts" to { vm.startContribute(a.notFound) },
+        )
+    }
+}
+
+private fun lookUp(input: String, busy: Boolean, vm: AppViewModel, onError: (String?) -> Unit) {
+    if (busy) return
+    val r = Gtin.parseTyped(input)
+    onError(r.error)
+    r.code?.let(vm::barcode)
+}
+
+/** Plain underlined text links, pinned to the bottom of the screen (put it below the weighted, scrolling content). */
+@Composable
+fun BottomLinks(vararg links: Pair<String, () -> Unit>) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        links.forEach { (text, onClick) ->
+            Text(text, color = p.muted, fontSize = 14.sp, textDecoration = TextDecoration.Underline, textAlign = TextAlign.Center,
+                modifier = Modifier.clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp))
+        }
+    }
+}
+
+@Composable
+fun ContributeScreen(s: UiState, vm: AppViewModel) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TopBar("Add to Open Food Facts") { vm.open(Screen.Add) }
+        Text(s.add.barcode?.let { "Product $it" } ?: "Product", color = p.text, fontWeight = FontWeight.Bold)
+        Text("Coming soon.", color = p.muted)
     }
 }
 
@@ -345,19 +404,14 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
     val editing = a.editing
     var confirmDelete by remember { mutableStateOf(false) }
 
+    Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding()) {
     Column(
-        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TopBar(if (editing != null) "Edit food" else "Check and save") { vm.open(if (editing != null) Screen.Today else Screen.Add) }
         if (editing != null) Text("Logged ${editing.date} at ${editing.time}", color = p.muted, fontSize = 13.sp)
         if (a.notes.isNotBlank()) Text(a.notes, color = p.muted, fontSize = 13.sp)
-        // A barcode Open Food Facts did not know: reading the label is quicker than typing it.
-        val unknown = editing == null && a.source == "barcode" && drafts.all { it.kcal.toDoubleOrNull() == 0.0 }
-        if (unknown) {
-            SoftButton("📄 Read the nutrition label instead", p.carbsBg, Modifier.fillMaxWidth()) { vm.labelFor(a.barcode) }
-        }
-
         drafts.forEachIndexed { i, d ->
             Section {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -389,11 +443,9 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
             vm.saveItems(drafts.map { it.toItem() })
         }
         if (editing != null) SoftButton("🗑️ Delete this food", p.proteinBg, Modifier.fillMaxWidth()) { confirmDelete = true }
-        // A scanned product whose data looks wrong: the only way to correct it is to photograph its label.
-        if (a.source == "barcode" && editing == null && !unknown) {
-            Text("Wrong data?", color = p.muted, fontSize = 14.sp, textDecoration = TextDecoration.Underline,
-                modifier = Modifier.align(Alignment.CenterHorizontally).clickable { vm.labelFor(a.barcode) }.padding(12.dp))
-        }
+    }
+    // A scanned product whose data looks wrong: the only way to correct it is to photograph its label. Pinned to the bottom.
+    if (a.source == "barcode" && editing == null) BottomLinks("Wrong data?" to { vm.labelFor(a.barcode) })
     }
 
     if (confirmDelete && editing != null) {
