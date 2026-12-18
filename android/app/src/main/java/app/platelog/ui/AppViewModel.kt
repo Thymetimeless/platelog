@@ -159,6 +159,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { UiState(screen = Screen.Login) }
     }
 
+    /** Jumps to today's date (app opened or midnight passed); leaves an add/review screen alone so a photo or scan in progress is not moved to another day. */
+    fun showToday() {
+        if (_state.value.screen in listOf(Screen.Add, Screen.Review, Screen.Ideas)) return
+        showDay(LocalDate.now())
+    }
+
     fun showDay(day: LocalDate) {
         if (day.isAfter(LocalDate.now())) return
         _state.update { it.copy(today = it.today.copy(day = day)) }

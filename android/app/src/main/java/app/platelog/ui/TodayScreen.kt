@@ -271,7 +271,7 @@ private fun WaterCard(glasses: Int, goal: Int, onSet: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(Card).background(p.waterBg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Water", color = p.waterInk, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("$glasses / $goal glasses", color = p.waterInk, fontSize = 13.sp)
+            Text("$glasses / $goal glasses · ${litres(glasses)} L", color = p.waterInk, fontSize = 13.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (i in 1..maxOf(goal, glasses)) {

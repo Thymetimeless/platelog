@@ -29,6 +29,8 @@ import app.platelog.ui.PlateLogTheme
 import app.platelog.ui.Screen
 import app.platelog.ui.SettingsScreen
 import app.platelog.ui.TodayScreen
+import app.platelog.ui.millisUntilMidnight
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -46,7 +48,12 @@ class MainActivity : ComponentActivity() {
         UpdateWorker.schedule(this)
         if (savedInstanceState == null) handle(intent)
         // Pick up changes from other devices whenever the app comes back to the front.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.sync(); vm.checkUpdate() } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            vm.showToday()
+            vm.sync(); vm.checkUpdate()
+            // Still open at midnight: move on to the new day by ourselves.
+            while (true) { delay(millisUntilMidnight()); vm.showToday() }
+        } }
         setContent {
             PlateLogTheme {
                 val s by vm.state.collectAsStateWithLifecycle()
