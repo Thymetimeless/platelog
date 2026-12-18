@@ -139,6 +139,12 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
         ) {
             Text("Account", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
             Text("Signed in as ${s.username ?: "…"}", color = p.muted)
+            s.offUser?.let { off ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Open Food Facts: signed in as $off", color = p.muted, modifier = Modifier.weight(1f))
+                    TextButton({ vm.signOutOff() }) { Text("Sign out", color = p.danger, fontWeight = FontWeight.Bold) }
+                }
+            }
             OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Sign out", color = p.danger, fontWeight = FontWeight.Bold)
             }

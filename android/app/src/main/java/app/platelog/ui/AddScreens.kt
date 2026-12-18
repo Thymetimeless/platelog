@@ -70,13 +70,13 @@ import kotlin.math.roundToInt
 private val CardShape = RoundedCornerShape(22.dp)
 
 @Composable
-private fun Section(content: @Composable () -> Unit) {
+internal fun Section(content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().clip(CardShape).background(p.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 }
 
 @Composable
-private fun TopBar(title: String, onBack: () -> Unit) {
+internal fun TopBar(title: String, onBack: () -> Unit) {
     val p = LocalPalette.current
     BackHandler(onBack = onBack)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -261,16 +261,6 @@ fun BottomLinks(vararg links: Pair<String, () -> Unit>) {
     }
 }
 
-@Composable
-fun ContributeScreen(s: UiState, vm: AppViewModel) {
-    val p = LocalPalette.current
-    Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        TopBar("Add to Open Food Facts") { vm.open(Screen.Add) }
-        Text(s.add.barcode?.let { "Product $it" } ?: "Product", color = p.text, fontWeight = FontWeight.Bold)
-        Text("Coming soon.", color = p.muted)
-    }
-}
-
 private class Tile(val icon: String, val label: String, val color: Color, val onClick: () -> Unit)
 
 @Composable
@@ -290,7 +280,7 @@ private fun TileButton(t: Tile, modifier: Modifier, enabled: Boolean) {
 
 /** A card for one way of adding: coloured icon and title, then its controls. */
 @Composable
-private fun ModeCard(icon: String, title: String, color: Color, content: @Composable () -> Unit) {
+internal fun ModeCard(icon: String, title: String, color: Color, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Column(
         Modifier.fillMaxWidth().clip(CardShape).background(p.card).padding(16.dp),
@@ -305,7 +295,7 @@ private fun ModeCard(icon: String, title: String, color: Color, content: @Compos
 }
 
 @Composable
-private fun SoftButton(text: String, color: Color, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SoftButton(text: String, color: Color, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         modifier.clip(RoundedCornerShape(16.dp)).background(if (enabled) color else p.line).clickable(enabled = enabled, onClick = onClick)
@@ -345,7 +335,7 @@ private fun FoodChoice(name: String, grams: Double?, kcal: Double, color: Color,
 }
 
 @Composable
-private fun Working(what: String) {
+internal fun Working(what: String) {
     val p = LocalPalette.current
     var seconds by remember(what) { mutableIntStateOf(0) }
     LaunchedEffect(what) { while (true) { delay(1000); seconds++ } } // shows the app is still waiting, not frozen
@@ -490,7 +480,7 @@ fun IdeasScreen(s: UiState, vm: AppViewModel) {
 }
 
 @Composable
-private fun Num(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
+internal fun Num(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
     OutlinedTextField(value, { v -> onChange(v.filter { it.isDigit() || it == '.' }.take(7)) }, modifier,
         label = { Text(label, fontSize = 12.sp) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 }
