@@ -86,6 +86,9 @@ class OffClientTest {
         assertTrue(req.headers["content-type"]!!.startsWith("application/x-www-form-urlencoded"))
         val f = form(req.body)
         assertEquals("ขนมทดสอบ", f["product_name"])
+        assertEquals("th", f["lc"]) // a Thai name is filed as Thai, not translated
+        assertEquals("th", f["lang"])
+        assertEquals("en", OffClient.buildProductForm(account, product.copy(name = "Test snack"), "1").toMap()["lc"])
         assertEquals("8851959132012", f["code"])
         assertEquals("testuser", f["user_id"])
         assertEquals("not-a-real-password", f["password"])

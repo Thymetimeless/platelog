@@ -86,6 +86,9 @@ class OffClient(
         fun userAgent(appVersion: String) =
             "PlateLog/$appVersion (open-source Android app; https://github.com/Thymetimeless/platelog)"
 
+        /** "th" when the text has Thai letters, else "en": names are sent in their original language, not translated. */
+        fun languageOf(text: String) = if (text.any { it in '฀'..'๿' }) "th" else "en"
+
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
         private fun num(d: Double) = d.toBigDecimal().stripTrailingZeros().toPlainString()
@@ -110,6 +113,8 @@ class OffClient(
         /** Form fields for product_jqm2.pl, in the order sent. Values are raw; the caller URL-encodes them. */
         fun buildProductForm(account: OffAccount, p: OffProduct, appVersion: String): List<Pair<String, String>> = buildList {
             add("code" to p.code)
+            // The product name keeps the language it was entered in; OFF needs the language to file it correctly.
+            languageOf(p.name).let { add("lc" to it); add("lang" to it) }
             add("user_id" to account.user.trim())
             add("password" to account.password)
             add("product_name" to p.name.trim())

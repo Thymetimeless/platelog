@@ -26,7 +26,7 @@ Rules:
 - All nutrient values are for the estimated grams, not per 100 g. Sodium in milligrams.
 - confidence is "low" when the portion or ingredients are hard to judge.
 - If there is no food, return an empty items list and say why in notes.
-- Write names and notes in English. Keep each name short (at most 6 words); put details in notes, not in the name."""
+- Write each food name in the language of the input: the language the user typed, or the language printed on the packaging or menu in the photo (a Thai description or Thai label gives a Thai name). With no text in the input, use English. Write notes in English. Keep each name short (at most 6 words); put details in notes, not in the name."""
 
     private val MEAL_SCHEMA: JSONObject by lazy {
         val num = JSONObject().put("type", "number")

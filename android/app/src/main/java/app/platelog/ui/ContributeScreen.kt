@@ -84,7 +84,7 @@ private fun SignInCard(vm: AppViewModel, m: ContributeModel) {
         Text("Open Food Facts is a free, open database. Adding a product needs your own free account.", color = p.text)
         Text("Your login is kept on this phone only and is sent only to Open Food Facts when you add a product.", color = p.muted, fontSize = 13.sp)
         OutlinedTextField(m.loginUser, { m.loginUser = it.take(60); m.loginError = null }, Modifier.fillMaxWidth(), singleLine = true,
-            shape = RoundedCornerShape(16.dp), label = { Text("Username (not your email)") })
+            shape = RoundedCornerShape(16.dp), label = { Text("Username or email") })
         OutlinedTextField(m.loginPassword, { m.loginPassword = it.take(100); m.loginError = null }, Modifier.fillMaxWidth(), singleLine = true,
             shape = RoundedCornerShape(16.dp), label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
