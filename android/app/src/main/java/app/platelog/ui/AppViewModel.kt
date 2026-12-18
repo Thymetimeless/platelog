@@ -17,6 +17,10 @@ import app.platelog.data.FoodItem
 import app.platelog.data.Gtin
 import app.platelog.data.OpenFoodFacts
 import app.platelog.data.Favorite
+import app.platelog.data.OffAccountStore
+import app.platelog.data.OffApi
+import app.platelog.data.OffClient
+import app.platelog.data.OffResult
 import app.platelog.data.MealEstimate
 import app.platelog.data.Product
 import app.platelog.data.Weight
@@ -83,14 +87,20 @@ data class UiState(
     val update: UpdateInfo? = null,
     val updateStatus: String? = null, // result of the last "Check for updates"
     val add: AddState = AddState(),
+    val offUser: String? = null, // the saved Open Food Facts username (never the password)
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Diary.prefs(app)
     private val api = Diary.api(app)
     private val repo = Diary.repo(app)
+    private val offAccount = OffAccountStore(prefs)
 
-    private val _state = MutableStateFlow(UiState(version = Installer.installedVersionName(app), update = Updates.available(app)))
+    /** The Open Food Facts client; tests can swap in a fake. */
+    var offApi: OffApi = OffClient()
+    val contribute = ContributeModel()
+
+    private val _state = MutableStateFlow(UiState(version = Installer.installedVersionName(app), update = Updates.available(app), offUser = OffAccountStore(prefs).get()?.user))
     val state: StateFlow<UiState> = _state
 
     init {
@@ -158,7 +168,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.clear()
         PlateWidget.redraw(getApplication())
         prefs.edit().remove(USER).apply()
-        _state.update { UiState(screen = Screen.Login) }
+        _state.update { UiState(screen = Screen.Login, offUser = offAccount.get()?.user) }
     }
 
     /** Jumps to today's date (app opened or midnight passed); leaves an add/review screen alone so a photo or scan in progress is not moved to another day. */
@@ -300,8 +310,84 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the "Add to Open Food Facts" screen for a code Open Food Facts does not know (null: no code yet). */
     fun startContribute(code: String?) {
-        setAdd { it.copy(barcode = code ?: it.barcode) }
+        val c = code ?: _state.value.add.barcode
+        setAdd { it.copy(barcode = c) }
+        if (contribute.code != c || contribute.sent) contribute.reset(c) // coming back to the same product keeps what was typed
         open(Screen.Contribute)
+    }
+
+    // ---------- Open Food Facts contribution ----------
+    fun saveOffLogin() {
+        val c = contribute
+        val problem = offLoginProblem(c.loginUser, c.loginPassword)
+        c.loginError = problem
+        if (problem != null) return
+        offAccount.save(c.loginUser, c.loginPassword)
+        c.loginPassword = ""; c.loginError = null; c.loginProblem = false; c.error = null
+        _state.update { it.copy(offUser = offAccount.get()?.user) }
+    }
+
+    fun signOutOff() {
+        offAccount.clear()
+        contribute.loginUser = ""; contribute.loginPassword = ""
+        _state.update { it.copy(offUser = null) }
+    }
+
+    fun editContribute(change: (ContributeForm) -> ContributeForm) { contribute.form = change(contribute.form) }
+
+    fun setContributePhoto(key: String, uri: Uri) = viewModelScope.launch {
+        val photo = withContext(Dispatchers.IO) { runCatching { Photos.load(getApplication(), uri) }.getOrNull() }
+        if (photo == null) contribute.error = "Could not read that photo." else { contribute.photos[key] = photo; contribute.error = null }
+    }
+
+    fun removeContributePhoto(key: String) { contribute.photos.remove(key) }
+
+    /** Reads the nutrition-label photo with the server AI and fills the form; everything stays editable. */
+    fun readContributeLabel() = viewModelScope.launch {
+        val c = contribute
+        val photo = c.photos[PHOTO_NUTRITION] ?: return@launch
+        c.working = "Reading the label"; c.error = null
+        try {
+            val p = api.readLabel(photo.jpegBase64, c.code ?: "")
+            if (p == null || (p.per100 == null && p.perServing == null)) c.error = "No nutrition table found. Take the photo straight on, close to the table."
+            else c.form = c.form.withLabel(p)
+        } catch (e: Exception) {
+            c.error = e.message ?: "Could not read the label."
+        } finally {
+            c.working = null
+        }
+    }
+
+    fun submitContribute() = viewModelScope.launch {
+        val c = contribute
+        if (c.working != null) return@launch
+        c.working = "Sending to Open Food Facts"; c.error = null; c.loginProblem = false
+        try {
+            val result = withContext(Dispatchers.IO) {
+                val jpegs = c.photos.mapValues { android.util.Base64.decode(it.value.jpegBase64, android.util.Base64.NO_WRAP) }
+                submitContribution(offApi, offAccount.get(), c.code, c.form, jpegs)
+            }
+            when (result) {
+                OffResult.Ok -> c.sent = true
+                is OffResult.Rejected -> { c.error = result.message; c.loginProblem = looksLikeLoginProblem(result.message) }
+                is OffResult.Network -> c.error = "${result.message} Nothing was lost; you can try again."
+            }
+        } finally {
+            c.working = null
+        }
+    }
+
+    /** After a successful send: review the product just added, to log it now. */
+    fun logContributed() {
+        val code = contribute.code ?: return
+        val item = contribute.form.toOffProduct(code)?.toFoodItem() ?: return
+        contribute.reset(null)
+        pick(item, "barcode", code)
+    }
+
+    fun finishContribute() {
+        contribute.reset(null)
+        open(Screen.Today)
     }
 
     /** Back to the add screen to photograph the label of a product Open Food Facts does not know. */
