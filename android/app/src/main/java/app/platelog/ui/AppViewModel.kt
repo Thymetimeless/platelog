@@ -165,6 +165,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logout() = viewModelScope.launch {
         api.logout()
+        offAccount.clear() // the Open Food Facts login belongs to this sign-in too
+        _state.update { it.copy(offUser = null) }
         repo.clear()
         PlateWidget.redraw(getApplication())
         prefs.edit().remove(USER).apply()
