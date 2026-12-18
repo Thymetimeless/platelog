@@ -62,6 +62,7 @@ import app.platelog.data.Goals
 import app.platelog.data.Nutrients
 import app.platelog.ui.DarkPalette
 import app.platelog.ui.LightPalette
+import app.platelog.ui.litres
 import app.platelog.ui.Palette
 import java.time.LocalDate
 import kotlin.math.abs
@@ -196,7 +197,7 @@ private fun Line(day: Day, p: Palette, wide: Boolean) {
                 val protein = fmt((day.goals.protein - day.total.protein).coerceAtLeast(0.0))
                 Column {
                     Text("${fmt(left(day).coerceAtLeast(0.0))} kcal left", style = style(p.text, 20, bold = true), maxLines = 1)
-                    Text("Protein $protein g to go · Water ${day.water}/${day.goals.water}", style = style(p.muted, 12), maxLines = 1)
+                    Text("Protein $protein g to go · Water ${day.water}/${day.goals.water} (${litres(day.water)} L)", style = style(p.muted, 12), maxLines = 1)
                 }
             } else KcalText(day, p, 24)
         }
@@ -251,7 +252,7 @@ private fun Wide(day: Day, p: Palette, large: Boolean) {
         }
         if (large) {
             Spacer(GlanceModifier.height(10.dp))
-            Text("Water ${day.water} / ${day.goals.water} glasses", style = style(p.waterInk, 13, bold = true))
+            Text("Water ${day.water} / ${day.goals.water} glasses · ${litres(day.water)} L", style = style(p.waterInk, 13, bold = true))
             Spacer(GlanceModifier.height(8.dp))
             Text("Today", style = style(p.muted, 12))
             val rows = ((size.height.value - 290) / 24).toInt().coerceIn(1, 6)
