@@ -35,6 +35,7 @@ class FoodTest {
         assertEquals("AAAA", parts.getJSONObject(0).getJSONObject("inline_data").getString("data"))
         val text = parts.getJSONObject(2).getString("text")
         assertTrue(text.contains("these 2 photos") && text.contains("The user adds: \"less rice\""))
+        assertTrue(text.contains("Name a dish as ONE item")) // one combined dish, never rice and topping apart
         assertEquals("application/json", body.getJSONObject("generationConfig").getString("responseMimeType"))
     }
 

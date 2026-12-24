@@ -62,7 +62,7 @@ const LABEL_SCHEMA = {
 
 const MEAL_PROMPT = `You are a registered dietitian estimating the nutrition of a meal.
 Rules:
-- List each distinct food or drink separately (rice, each dish or side, soup, dipping sauce, drink). Merge tiny garnishes into their dish.
+- Name a dish as ONE item, always: a plate or bowl where the parts are eaten together (rice with a topping such as beef over rice, curry over rice, noodles with toppings, a sandwich, a set on one tray) is a single item named for the dish, for example "Gyudon (beef rice bowl)", with the total grams and nutrients of everything in it. Never split such a dish into its parts (no separate rice and beef). List separate items only for foods that are separate on their own: a drink, a dessert, a different dish, a side dish served apart. Merge tiny garnishes and sauces into their dish.
 - Estimate the edible weight in grams actually present. Use plates, bowls, cutlery, hands or packaging for scale. Exclude bones, shells and packaging.
 - Include hidden calories: cooking oil, coconut milk, sugar in drinks and sauces, batter on fried food.
 - Thai and other Asian food is common. Use typical Thai recipes and portions (e.g. Thai iced tea and coffee contain sweetened condensed milk unless stated; a 7-Eleven ready meal is usually 150-300 g).
