@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -224,7 +225,7 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
                 if (favs.isNotEmpty()) {
                     Text("⭐ Favorites", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
                     favs.take(if (q.isEmpty()) 6 else 20).forEach { f ->
-                        FoodChoice(f.name, f.grams, f.nutrients.kcal, p.proteinBg) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source) }
+                        FoodChoice(f.name, f.grams, f.nutrients.kcal, p.proteinBg) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source, f.barcode) }
                     }
                 }
                 if (recent.isNotEmpty()) {
@@ -349,6 +350,7 @@ internal fun Working(what: String) {
 private class Draft(item: FoodItem) {
     val offNote = item.offNote
     val estimate = item.estimate
+    val offCode = item.offCode
     var name by mutableStateOf(item.name)
     var grams by mutableStateOf(AppViewModel.fmt(item.grams))
     var kcal by mutableStateOf(r(item.nutrients.kcal))
@@ -377,7 +379,7 @@ private class Draft(item: FoodItem) {
         // Keep sugar, fiber and sodium from the estimate, scaled to the amount logged.
         val f = if (baseGrams > 0) grams.d() / baseGrams else 1.0
         it.copy(sugar = base.sugar?.times(f), fiber = base.fiber?.times(f), sodium = base.sodium?.times(f))
-    })
+    }, offCode = offCode)
 
     companion object {
         fun r(v: Double) = AppViewModel.fmt(v) // as recorded (up to 2 decimals), so editing does not round the saved values
@@ -426,6 +428,7 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
                     Num("Fat (g)", d.fat, Modifier.weight(1f)) { d.fat = it; d.rebase() }
                 }
                 d.offNote?.let { Text(it, color = if (d.estimate != null) p.accent else p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                d.offCode?.let { OffLink(it) }
                 d.estimate?.let { ai -> TextButton({ drafts[i] = Draft(ai) }) { Text("Use the AI estimate instead") } }
             }
         }
@@ -450,6 +453,14 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
             dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** Link to the product's own page, where its data comes from. */
+@Composable
+private fun OffLink(code: String) {
+    val uri = LocalUriHandler.current
+    Text("View on Open Food Facts", color = LocalPalette.current.accent, fontSize = 14.sp, textDecoration = TextDecoration.Underline,
+        modifier = Modifier.clickable { runCatching { uri.openUri("https://world.openfoodfacts.org/product/$code") } }.padding(vertical = 8.dp))
 }
 
 /** AI meal ideas for what is left of today's goals; tapping one opens it for review. */

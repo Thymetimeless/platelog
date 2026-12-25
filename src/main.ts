@@ -546,6 +546,7 @@ function productView(p: Product, source: Source) {
       p.image ? h('img', { src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
       h('h2', {}, p.name),
       h('p', { class: 'muted small' }, p.code ? `Barcode ${p.code}` : '', p.source === 'label' ? ' · read from label by AI' : ' · Open Food Facts'),
+      p.source === 'off' && p.code ? offLink(p.code) : null,
       h('table', {},
         h('thead', {}, h('tr', {}, h('th'), h('th', {}, 'per 100 g'),
           h('th', {}, 'per serving', p.servingGrams ? h('small', { class: 'muted block' }, `${fmt(p.servingGrams)} g`) : null))),
@@ -639,8 +640,8 @@ function favoritesFlow() {
     if (recent.length >= 20) break
     if (!favs.some((f) => store.sameFood(f, e)) && !recent.some((r) => store.sameFood(r, e))) recent.push(e)
   }
-  const add = (f: { name: string; grams: number | null; nutrients: Nutrients; source: Source }) =>
-    save([{ name: f.name, grams: f.grams, nutrients: f.nutrients, source: f.source }])
+  const add = (f: { name: string; grams: number | null; nutrients: Nutrients; source: Source; barcode?: string }) =>
+    save([{ name: f.name, grams: f.grams, nutrients: f.nutrients, source: f.source, barcode: f.barcode }])
 
   show(
     topBar('Favorites'),
@@ -661,7 +662,10 @@ function favoritesFlow() {
   )
 }
 
-const toFavorite = (e: Entry): store.Favorite => ({ id: uid(), name: e.name, grams: e.grams, nutrients: e.nutrients, source: e.source })
+const toFavorite = (e: Entry): store.Favorite => ({ id: uid(), name: e.name, grams: e.grams, nutrients: e.nutrients, source: e.source, barcode: e.barcode })
+
+const offLink = (code: string) =>
+  h('p', {}, h('a', { href: `https://world.openfoodfacts.org/product/${encodeURIComponent(code)}`, target: '_blank', rel: 'noopener noreferrer' }, 'View on Open Food Facts'))
 
 // ---------- edit a logged entry ----------
 function editEntry(e: Entry) {
@@ -684,6 +688,7 @@ function editEntry(e: Entry) {
     } },
       h('label', {}, 'Name', name),
       ed.el,
+      e.barcode && e.source !== 'label' ? offLink(e.barcode) : null,
       h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'))),
     h('div', { class: 'row' },
       isFav ? h('span', { class: 'muted center' }, '⭐ In favorites')

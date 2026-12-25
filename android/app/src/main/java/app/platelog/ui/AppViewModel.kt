@@ -291,7 +291,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 setAdd { it.copy(working = null, notFound = code, notFoundNoValues = p != null, barcode = code) }
                 return@launch
             } else {
-                setAdd { it.copy(working = null, items = listOf(FoodItem(p.displayName(), grams, n)), notes =
+                setAdd { it.copy(working = null, items = listOf(FoodItem(p.displayName(), grams, n, offCode = code)), notes =
                     listOfNotNull(p.servingGrams?.let { g -> "One serving is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
                         .joinToString(", ").replaceFirstChar { it.uppercase() }.let { if (it.isEmpty()) "Values from Open Food Facts." else "$it." },
                     source = "barcode", barcode = code) }
@@ -304,7 +304,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Review one food (a favorite, a recent food, an idea or a search result) before logging it. */
     fun pick(item: FoodItem, source: String, barcode: String? = null, notes: String = "") {
-        setAdd { it.copy(items = listOf(item), notes = notes, source = source, barcode = barcode, error = null, editing = null) }
+        setAdd { it.copy(items = listOf(item.copy(offCode = item.offCode ?: barcode)), notes = notes, source = source, barcode = barcode, error = null, editing = null) }
         open(Screen.Review)
     }
 
@@ -439,13 +439,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun isFavorite(name: String, kcal: Double) = repo.isFavorite(name, kcal)
 
     fun setFavorite(item: FoodItem, on: Boolean, source: String) = change {
-        if (on) repo.addFavorite(Favorite(UUID.randomUUID().toString(), item.name.ifBlank { "Food" }, item.grams.takeIf { it > 0 }, item.nutrients, source))
+        if (on) repo.addFavorite(Favorite(UUID.randomUUID().toString(), item.name.ifBlank { "Food" }, item.grams.takeIf { it > 0 }, item.nutrients, source, item.offCode))
         else repo.removeFavorite(item.name, item.nutrients.kcal)
     }
 
     // ---------- editing a logged entry ----------
     fun edit(e: Entry) {
-        setAdd { AddState(items = listOf(FoodItem(e.name, e.grams ?: 0.0, e.nutrients)), source = e.source, barcode = e.barcode, editing = e) }
+        setAdd { AddState(items = listOf(FoodItem(e.name, e.grams ?: 0.0, e.nutrients, offCode = e.barcode)), source = e.source, barcode = e.barcode, editing = e) }
         open(Screen.Review)
     }
 
@@ -495,11 +495,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             items.forEachIndexed { i, f ->
                 val name = f.name.ifBlank { "Food" }
                 if (edited != null && i == 0) {
-                    repo.updateEntry(edited.copy(name = name, grams = f.grams.takeIf { it > 0 }, nutrients = f.nutrients))
+                    repo.updateEntry(edited.copy(name = name, grams = f.grams.takeIf { it > 0 }, nutrients = f.nutrients, barcode = f.offCode))
                 } else {
                     // Items added while editing join the edited entry's day and time.
                     repo.addEntry(Entry(UUID.randomUUID().toString(), edited?.date ?: day, edited?.time ?: time, name, f.grams.takeIf { it > 0 },
-                        f.nutrients, a.source, a.barcode, edited?.meal ?: meal))
+                        f.nutrients, a.source, f.offCode, edited?.meal ?: meal))
                 }
             }
         }

@@ -86,16 +86,17 @@ data class Goals(val kcal: Int = 2000, val carbs: Int = 210, val protein: Int = 
 }
 
 /** A saved food (web app: store.ts Favorite). */
-data class Favorite(val id: String, val name: String, val grams: Double?, val nutrients: Nutrients, val source: String) {
+data class Favorite(val id: String, val name: String, val grams: Double?, val nutrients: Nutrients, val source: String, val barcode: String? = null) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("grams", grams ?: JSONObject.NULL)
-        .put("nutrients", nutrients.toJson()).put("source", source)
+        .put("nutrients", nutrients.toJson()).put("source", source).apply { barcode?.let { put("barcode", it) } }
 
     companion object {
         fun from(o: JSONObject): Favorite? {
             val id = o.optString("id").ifEmpty { return null }
             val n = Nutrients.from(o.optJSONObject("nutrients")) ?: return null
             val grams = if (o.isNull("grams")) null else o.optDouble("grams").takeIf { it.isFinite() && it > 0 }
-            return Favorite(id, o.optString("name").ifEmpty { "Food" }, grams, n, o.optString("source").ifEmpty { "manual" })
+            return Favorite(id, o.optString("name").ifEmpty { "Food" }, grams, n, o.optString("source").ifEmpty { "manual" },
+                o.optString("barcode").takeIf { it.matches(Regex("""^\d{8,14}$""")) })
         }
     }
 }

@@ -37,6 +37,7 @@ class FoodTest {
         val matched = MealAi.applyMatch(item, product)
         assertEquals(100.0, matched.nutrients.kcal, 0.0)
         assertEquals(item, matched.estimate)
+        assertEquals("8851959132012", matched.offCode) // links to the product's page
         assertTrue(matched.offNote!!.startsWith("Matched on Open Food Facts"))
         val none = MealAi.applyMatch(item, null)
         assertNull(none.estimate)

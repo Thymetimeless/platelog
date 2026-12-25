@@ -17,6 +17,7 @@ data class FoodItem(
     val query: String = "", // what to search a packaged-food database for
     val offNote: String? = null, // whether Open Food Facts had this food, shown on the review screen
     val estimate: FoodItem? = null, // the AI's own numbers when [nutrients] come from Open Food Facts
+    val offCode: String? = null, // barcode of the Open Food Facts product, for the link to its page
 )
 
 data class MealEstimate(val items: List<FoodItem>, val notes: String)
@@ -89,7 +90,7 @@ ${list.joinToString("\n")}"""
     fun applyMatch(item: FoodItem, match: Product?): FoodItem {
         val n = match?.nutrientsFor(item.grams)
         return if (match == null || n == null) item.copy(offNote = "No match on Open Food Facts. These are AI estimates.")
-        else item.copy(name = match.displayName(), nutrients = n, estimate = item, offNote = "Matched on Open Food Facts: ${match.displayName()}")
+        else item.copy(name = match.displayName(), nutrients = n, estimate = item, offCode = match.code.takeIf { Gtin.isValid(it) }, offNote = "Matched on Open Food Facts: ${match.displayName()}")
     }
 
     /** Meal ideas that fit what is left of today's goals (web app: suggestMeals). */
