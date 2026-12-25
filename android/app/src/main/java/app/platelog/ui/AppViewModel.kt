@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 
-enum class Screen { Loading, Login, Today, Settings, Add, Review, Ideas, Contribute }
+enum class Screen { Loading, Login, Today, History, Settings, Add, Review, Ideas, Contribute }
 
 /** A photo waiting to be analyzed: the JPEG sent to the AI and a small preview. */
 class Photo(val jpegBase64: String, val preview: Bitmap)
@@ -77,6 +77,7 @@ data class TodayState(
     val weights: List<Weight> = emptyList(),
     val favorites: List<Favorite> = emptyList(),
     val recent: List<Entry> = emptyList(),
+    val history: List<Entry> = emptyList(), // everything, newest first
 )
 
 data class UiState(
@@ -136,6 +137,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 goals = repo.goals(), water = repo.water(day.toString()), streak = streak(logged, LocalDate.now()),
                 logged = logged, pending = repo.pending(), weights = repo.weights(),
                 favorites = repo.favorites(), recent = repo.recentFoods(),
+                history = repo.entries().sortedWith(compareByDescending<Entry> { it.date }.thenByDescending { it.time }),
             ))
         }
         viewModelScope.launch { PlateWidget.redraw(getApplication()) } // the widget shows the same numbers
@@ -445,6 +447,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun edit(e: Entry) {
         setAdd { AddState(items = listOf(FoodItem(e.name, e.grams ?: 0.0, e.nutrients)), source = e.source, barcode = e.barcode, editing = e) }
         open(Screen.Review)
+    }
+
+    /** Shows the entry's day behind the editor, so saving returns to that day. */
+    fun editFromHistory(e: Entry) {
+        runCatching { LocalDate.parse(e.date) }.getOrNull()?.let(::showDay)
+        edit(e)
     }
 
     fun deleteEditing() {

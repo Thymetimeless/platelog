@@ -50,9 +50,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private val Card = RoundedCornerShape(22.dp)
 
@@ -68,8 +66,8 @@ fun TodayScreen(s: UiState, vm: AppViewModel) {
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { Header(s, vm) }
-        item { WeekStrip(t.day, t.logged, vm::showDay) }
+        item { CalendarHeader(s, vm) }
+        item { DayTitle(t) }
         item { KcalCard(t) }
         item { MacroTiles(t) }
         item { WaterCard(t.water, t.goals.water, vm::setWater) }
@@ -148,28 +146,22 @@ private fun WeightDialog(weights: List<Weight>, onSave: (Double) -> Unit, onDele
     )
 }
 
+/** Which day is shown, and the streak. */
 @Composable
-private fun Header(s: UiState, vm: AppViewModel) {
+private fun DayTitle(t: TodayState) {
     val p = LocalPalette.current
-    val t = s.today
     val today = LocalDate.now()
     val title = when (t.day) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
-        else -> t.day.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
+        else -> t.day.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH))
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Pill("‹", "Previous day") { vm.showDay(t.day.minusDays(1)) }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = p.text)
-            val sync = if (t.pending > 0) " · ${t.pending} to sync" else ""
-            Text("🔥 ${t.streak}-day streak$sync", color = p.muted, fontSize = 13.sp)
-        }
-        if (t.day != today) Pill("›", "Next day") { vm.showDay(t.day.plusDays(1)) }
-        Pill("⚙️", "Settings and goals") { vm.open(Screen.Settings) }
+    Column {
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = p.text)
+        val sync = if (t.pending > 0) " · ${t.pending} to sync" else ""
+        Text("🔥 ${t.streak}-day streak$sync", color = p.muted, fontSize = 13.sp)
     }
 }
-
 @Composable
 internal fun Pill(text: String, label: String, onClick: () -> Unit) {
     val p = LocalPalette.current
@@ -178,29 +170,6 @@ internal fun Pill(text: String, label: String, onClick: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = 20.sp, color = p.text, fontWeight = FontWeight.Bold) }
-}
-
-@Composable
-private fun WeekStrip(day: LocalDate, logged: Set<String>, onPick: (LocalDate) -> Unit) {
-    val p = LocalPalette.current
-    val today = LocalDate.now()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (i in 6 downTo 0) {
-            val d = today.minusDays(i.toLong())
-            val selected = d == day
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                    .background(if (selected) Brush.linearGradient(listOf(p.gradA, p.gradB)) else Brush.linearGradient(listOf(p.card, p.card)))
-                    .clickable { onPick(d) }.padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val ink = if (selected) Color.White else p.muted
-                Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH), fontSize = 12.sp, color = ink)
-                Text("${d.dayOfMonth}", fontWeight = FontWeight.Bold, color = if (selected) Color.White else p.text)
-                Box(Modifier.size(6.dp).clip(CircleShape).background(if (d.toString() in logged) (if (selected) Color.White else p.accent) else Color.Transparent))
-            }
-        }
-    }
 }
 
 @Composable
@@ -287,10 +256,10 @@ private fun WaterCard(glasses: Int, goal: Int, onSet: (Int) -> Unit) {
 }
 
 @Composable
-private fun FoodRow(e: Entry, onDelete: () -> Unit) {
+internal fun FoodRow(e: Entry, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().clip(Card).background(p.card).clickable(onClickLabel = "Delete", onClick = onDelete).padding(14.dp),
+        Modifier.fillMaxWidth().clip(Card).background(p.card).clickable(onClickLabel = "Edit", onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(e.time, color = p.muted, fontSize = 13.sp, modifier = Modifier.width(48.dp))
