@@ -347,6 +347,8 @@ internal fun Working(what: String) {
 
 /** An item being edited. Changing the amount rescales the nutrients; editing a nutrient keeps the new value. */
 private class Draft(item: FoodItem) {
+    val offNote = item.offNote
+    val estimate = item.estimate
     var name by mutableStateOf(item.name)
     var grams by mutableStateOf(AppViewModel.fmt(item.grams))
     var kcal by mutableStateOf(r(item.nutrients.kcal))
@@ -423,6 +425,8 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
                     Num("Carbs (g)", d.carbs, Modifier.weight(1f)) { d.carbs = it; d.rebase() }
                     Num("Fat (g)", d.fat, Modifier.weight(1f)) { d.fat = it; d.rebase() }
                 }
+                d.offNote?.let { Text(it, color = if (d.estimate != null) p.accent else p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                d.estimate?.let { ai -> TextButton({ drafts[i] = Draft(ai) }) { Text("Use the AI estimate instead") } }
             }
         }
         SoftButton("+ Add another item", p.greenBg, Modifier.fillMaxWidth()) { drafts.add(Draft(FoodItem("", 100.0, Nutrients.ZERO))) }

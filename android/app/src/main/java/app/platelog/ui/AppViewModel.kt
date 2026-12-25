@@ -15,6 +15,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import app.platelog.data.FoodItem
 import app.platelog.data.Gtin
+import app.platelog.data.MealAi
+import kotlinx.coroutines.CancellationException
 import app.platelog.data.OpenFoodFacts
 import app.platelog.data.Favorite
 import app.platelog.data.OffAccountStore
@@ -247,12 +249,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (est.items.isEmpty()) {
                 setAdd { it.copy(working = null, error = "No food found. ${est.notes}".trim()) }
             } else {
-                setAdd { it.copy(working = null, items = est.items, notes = est.notes, source = if (photos.isEmpty()) "text" else "photo", barcode = null) }
+                // With a description, look each food up in Open Food Facts too (the first few, to spare requests).
+                var items = est.items
+                if (note.isNotBlank()) {
+                    setAdd { it.copy(working = "Checking Open Food Facts") }
+                    items = items.mapIndexed { i, item -> if (i < 3) checkOff(note.trim(), item) else item }
+                }
+                setAdd { it.copy(working = null, items = items, notes = est.notes, source = if (photos.isEmpty()) "text" else "photo", barcode = null) }
                 open(Screen.Review)
             }
         } catch (e: Exception) {
             setAdd { it.copy(working = null, error = e.message ?: "The AI did not answer. Try again.") }
         }
+    }
+
+    private suspend fun checkOff(description: String, item: FoodItem): FoodItem = try {
+        val found = OpenFoodFacts.search(item.query.ifBlank { item.name }).filter { it.per100 != null || it.perServing != null }.take(8)
+        MealAi.applyMatch(item, if (found.isEmpty()) null else api.pickMatch(description, item.name, found))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) { // offline or rate limited: keep the estimate, and do not claim there is no match
+        item.copy(offNote = "Could not check Open Food Facts. These are AI estimates.")
     }
 
     /** A scanned code: Open Food Facts first, then review with one serving. */

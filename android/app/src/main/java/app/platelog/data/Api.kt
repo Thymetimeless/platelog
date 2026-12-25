@@ -97,6 +97,10 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
     /** Estimates a meal with the server's AI (POST /api/ai; the AI key stays on the server). Throws with a readable message. */
     suspend fun estimateMeal(images: List<String>, text: String): MealEstimate = MealAi.parse(ai(MealAi.request(images, text)))
 
+    /** The search result that is the described food, or null when none is. */
+    suspend fun pickMatch(description: String, food: String, candidates: List<Product>): Product? =
+        candidates.getOrNull(ai(MealAi.matchRequest(description, food, candidates)).optInt("index", -1))
+
     /** Meal ideas for what is left today. */
     suspend fun mealIdeas(left: Nutrients): MealEstimate = MealAi.parse(ai(MealAi.ideasRequest(left)))
 

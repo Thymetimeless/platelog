@@ -1,6 +1,9 @@
 package app.platelog
 
+import app.platelog.data.FoodItem
 import app.platelog.data.Gtin
+import app.platelog.data.Nutrients
+import app.platelog.data.Product
 import app.platelog.data.MealAi
 import app.platelog.data.OpenFoodFacts
 import org.json.JSONObject
@@ -26,6 +29,18 @@ class FoodTest {
         assertTrue(Gtin.parseTyped("88519").error!!.contains("5"))
         assertTrue(Gtin.parseTyped("8851959132O12").error!!.contains("digits only"))
         assertNull(Gtin.parseTyped("").code)
+    }
+
+    @Test fun openFoodFactsMatchReplacesNumbersAndSaysSo() {
+        val item = FoodItem("Soy milk", 200.0, Nutrients(1.0, 1.0, 1.0, 1.0))
+        val product = Product("8851959132012", "Soymilk", "Lactasoy", Nutrients(50.0, 3.0, 6.0, 2.0), null, null, null)
+        val matched = MealAi.applyMatch(item, product)
+        assertEquals(100.0, matched.nutrients.kcal, 0.0)
+        assertEquals(item, matched.estimate)
+        assertTrue(matched.offNote!!.startsWith("Matched on Open Food Facts"))
+        val none = MealAi.applyMatch(item, null)
+        assertNull(none.estimate)
+        assertTrue(none.offNote!!.startsWith("No match"))
     }
 
     @Test fun mealRequestCarriesImagesPromptAndSchema() {
