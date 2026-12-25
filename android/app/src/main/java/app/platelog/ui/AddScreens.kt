@@ -192,8 +192,7 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
                 }
             }
             "search" -> ModeCard("🔍", "Search", p.greenBg) {
-                    OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
-                        label = { Text("Food or product name") })
+                    SearchBox("Food or product name", query, Modifier.fillMaxWidth(), onSearch = { vm.searchOnline(query) }) { query = it.take(100) }
                     if (query.isNotBlank()) SoftButton("Search Open Food Facts for \"${query.trim()}\"", p.greenBg, Modifier.fillMaxWidth(), enabled = !busy) {
                         vm.searchOnline(query)
                     }
@@ -408,8 +407,8 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
         if (a.notes.isNotBlank()) Text(a.notes, color = p.muted, fontSize = 13.sp)
         drafts.forEachIndexed { i, d ->
             Section {
+                TextBox("Food", d.name, Modifier.fillMaxWidth()) { d.name = it.take(80) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(d.name, { d.name = it.take(80) }, Modifier.weight(1f), label = { Text("Food") }, singleLine = true)
                     val item = d.toItem()
                     val fav = s.today.favorites.any { it.name == item.name && Math.round(it.nutrients.kcal) == Math.round(item.nutrients.kcal) }
                     TextButton({ vm.setFavorite(item, !fav, a.source) }, enabled = item.name.isNotBlank()) {
@@ -497,5 +496,6 @@ fun IdeasScreen(s: UiState, vm: AppViewModel) {
 @Composable
 internal fun Num(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
     OutlinedTextField(value, { v -> onChange(v.filter { it.isDigit() || it == '.' }.take(7)) }, modifier,
-        label = { Text(label, fontSize = 12.sp) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        label = { Text(label, fontSize = 12.sp) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next))
 }

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -84,10 +85,11 @@ private fun SignInCard(vm: AppViewModel, m: ContributeModel) {
         Text("Open Food Facts is a free, open database. Adding a product needs your own free account.", color = p.text)
         Text("Your login is kept on this phone only and is sent only to Open Food Facts when you add a product.", color = p.muted, fontSize = 13.sp)
         OutlinedTextField(m.loginUser, { m.loginUser = it.take(60); m.loginError = null }, Modifier.fillMaxWidth(), singleLine = true,
-            shape = RoundedCornerShape(16.dp), label = { Text("Username or email") })
+            shape = RoundedCornerShape(16.dp), label = { Text("Username or email") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
         OutlinedTextField(m.loginPassword, { m.loginPassword = it.take(100); m.loginError = null }, Modifier.fillMaxWidth(), singleLine = true,
             shape = RoundedCornerShape(16.dp), label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
         m.loginError?.let { Text(it, color = p.danger) }
         GradientButton("Save login", enabled = m.loginUser.isNotBlank() && m.loginPassword.isNotEmpty()) { vm.saveOffLogin() }
         if (m.error != null) Text(m.error ?: "", color = p.danger)
@@ -187,7 +189,8 @@ private fun Heading(text: String, color: Color, modifier: Modifier = Modifier) =
 
 @Composable
 private fun Field(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, minLines: Int = 1, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = minLines == 1, minLines = minLines, shape = RoundedCornerShape(16.dp),
+    if (minLines == 1 && keyboard == KeyboardType.Text) TextBox(label, value, Modifier.fillMaxWidth(), onChange)
+    else OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = minLines == 1, minLines = minLines, shape = RoundedCornerShape(16.dp),
         label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = keyboard))
 }
 

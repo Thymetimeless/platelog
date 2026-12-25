@@ -166,7 +166,7 @@ private fun DayTitle(t: TodayState) {
 internal fun Pill(text: String, label: String, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.padding(start = 6.dp).size(44.dp).clip(CircleShape).background(p.card).clickable(onClick = onClick)
+        Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape).background(p.card).clickable(onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = 20.sp, color = p.text, fontWeight = FontWeight.Bold) }

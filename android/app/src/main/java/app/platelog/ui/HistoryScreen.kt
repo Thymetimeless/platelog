@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,8 +47,7 @@ fun HistoryScreen(s: UiState, vm: AppViewModel) {
                 Pill("‹", "Back") { vm.open(Screen.Today) }
                 Text("History", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = p.text, modifier = Modifier.padding(start = 10.dp))
             }
-            OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth(), singleLine = true,
-                shape = RoundedCornerShape(16.dp), label = { Text("Search food") })
+            SearchBox("Search food", query, Modifier.fillMaxWidth()) { query = it.take(80) }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (days.isEmpty()) item {

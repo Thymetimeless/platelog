@@ -11,6 +11,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -59,6 +62,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             PlateLogTheme {
                 val s by vm.state.collectAsStateWithLifecycle()
+                val focus = LocalFocusManager.current
+                // Tapping outside a text field closes the keyboard, on every screen.
+                Box(Modifier.pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }) {
                 when (s.screen) {
                     Screen.Loading -> Box(Modifier.fillMaxSize().background(LocalPalette.current.bg))
                     Screen.Login -> LoginScreen(s.loginError, s.busy, vm::login)
@@ -69,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Review -> ReviewScreen(s, vm)
                     Screen.Ideas -> IdeasScreen(s, vm)
                     Screen.Contribute -> ContributeScreen(s, vm)
+                }
                 }
             }
         }
