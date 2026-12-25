@@ -35,6 +35,7 @@ class FoodTest {
         val item = FoodItem("Soy milk", 200.0, Nutrients(1.0, 1.0, 1.0, 1.0))
         val product = Product("8851959132012", "Soymilk", "Lactasoy", Nutrients(50.0, 3.0, 6.0, 2.0), null, null, null)
         val matched = MealAi.applyMatch(item, product)
+        assertEquals("Soy milk", matched.name) // stays in the language the user typed
         assertEquals(100.0, matched.nutrients.kcal, 0.0)
         assertEquals(item, matched.estimate)
         assertEquals("8851959132012", matched.offCode) // links to the product's page
@@ -85,6 +86,11 @@ class FoodTest {
         assertEquals(250.0, p.defaultGrams(), 0.0)
         assertEquals(120.0, p.nutrientsFor(250.0)!!.kcal, 0.01)
         assertNull(MealAi.parseLabel(JSONObject("""{"found":false,"name":"","brand":""}"""), ""))
+    }
+
+    @Test fun thaiProductNameWins() {
+        val p = OpenFoodFacts.toProduct(JSONObject("""{"code":"8851959132012","product_name":"Soy milk","product_name_th":"นมถั่วเหลือง"}"""), "8851959132012")
+        assertEquals("นมถั่วเหลือง", p.name)
     }
 
     @Test fun searchResultBrandsAreAnArray() {

@@ -90,7 +90,7 @@ ${list.joinToString("\n")}"""
     fun applyMatch(item: FoodItem, match: Product?): FoodItem {
         val n = match?.nutrientsFor(item.grams)
         return if (match == null || n == null) item.copy(offNote = "No match on Open Food Facts. These are AI estimates.")
-        else item.copy(name = match.displayName(), nutrients = n, estimate = item, offCode = match.code.takeIf { Gtin.isValid(it) }, offNote = "Matched on Open Food Facts: ${match.displayName()}")
+        else item.copy(nutrients = n, estimate = item, offCode = match.code.takeIf { Gtin.isValid(it) }, offNote = "Matched on Open Food Facts: ${match.displayName()}")
     }
 
     /** Meal ideas that fit what is left of today's goals (web app: suggestMeals). */
@@ -272,7 +272,7 @@ object OpenFoodFacts {
             return Nutrients(kcal, n(m, "proteins$sfx") ?: 0.0, n(m, "carbohydrates$sfx") ?: 0.0, n(m, "fat$sfx") ?: 0.0,
                 n(m, "sugars$sfx"), n(m, "fiber$sfx"), sodiumG?.times(1000))
         }
-        val name = listOf("product_name", "product_name_en", "product_name_th").map { p.optString(it).trim() }.firstOrNull { it.isNotEmpty() }
+        val name = listOf("product_name_th", "product_name", "product_name_en").map { p.optString(it).trim() }.firstOrNull { it.isNotEmpty() }
         // Product API: "7-11, EZYBAKE"; search API: ["xx:7-11", "xx:EZYBAKE"]
         val firstBrand = p.optJSONArray("brands")?.optString(0) ?: p.optString("brands").split(",").first()
         val brand = firstBrand.replace(Regex("^[a-z]{2}:"), "").trim().ifEmpty { null }

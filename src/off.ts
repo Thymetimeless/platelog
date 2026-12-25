@@ -37,7 +37,7 @@ export function toProduct(p: Raw, code: string): Product {
   const m: Raw = p.nutriments ?? {}
   const per100 = nutrients(m, '_100g')
   const perServing = nutrients(m, '_serving')
-  const name = [p.product_name, p.product_name_en, p.product_name_th].find((s) => typeof s === 'string' && s.trim())
+  const name = [p.product_name_th, p.product_name, p.product_name_en].find((s) => typeof s === 'string' && s.trim())
   // Product API: "7-11, EZYBAKE"; search API: ["xx:7-11", "xx:EZYBAKE"]
   const firstBrand = Array.isArray(p.brands) ? p.brands[0] : typeof p.brands === 'string' ? p.brands.split(',')[0] : undefined
   const brand = typeof firstBrand === 'string' ? firstBrand.replace(/^[a-z]{2}:/, '').trim() : undefined

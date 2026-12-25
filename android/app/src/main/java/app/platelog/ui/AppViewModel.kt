@@ -308,7 +308,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         open(Screen.Review)
     }
 
-    fun pickProduct(p: Product, source: String) {
+    /** Search results carry no Thai name, so the product itself is read first; offline, the search result is used. */
+    fun pickProduct(found: Product, source: String) = viewModelScope.launch {
+        setAdd { it.copy(working = "Loading the product", error = null) }
+        val p = found.copy(name = runCatching { OpenFoodFacts.lookup(found.code)?.name }.getOrNull() ?: found.name)
+        setAdd { it.copy(working = null) }
         val grams = p.defaultGrams()
         val n = p.nutrientsFor(grams) ?: Nutrients.ZERO
         pick(FoodItem(p.displayName(), grams, n), source, p.code.takeIf { Regex("""^\d{8,14}$""").matches(it) }, productNotes(p))

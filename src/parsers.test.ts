@@ -6,7 +6,7 @@ import { escapeLucene, toProduct } from './off.ts'
 describe('Open Food Facts mapping', () => {
   // Trimmed from a live response for 7-Eleven Thailand "Raisin Filled Bread", 2026-12-14.
   const raw = {
-    code: '8851351621121', brands: '7-11, EZYBAKE', product_name: 'Raisin Filled Bread', product_name_th: 'x',
+    code: '8851351621121', brands: '7-11, EZYBAKE', product_name: 'Raisin Filled Bread', product_name_th: 'ขนมปังไส้ลูกเกด',
     serving_quantity: 150, image_front_small_url: 'https://images.openfoodfacts.org/x.jpg',
     nutriments: {
       'energy-kcal_100g': 306.666666666667, 'energy-kcal_serving': 460, carbohydrates_100g: 53.3333333333333,
@@ -16,7 +16,7 @@ describe('Open Food Facts mapping', () => {
   }
   it('maps per-100 g and per-serving values', () => {
     const p = toProduct(raw, '8851351621121')
-    expect(p.name).toBe('Raisin Filled Bread')
+    expect(p.name).toBe('ขนมปังไส้ลูกเกด') // the Thai name on the pack wins
     expect(p.brand).toBe('7-11')
     expect(p.per100?.kcal).toBeCloseTo(306.67, 1)
     expect(p.per100?.sodium).toBeCloseTo(140)
