@@ -621,7 +621,7 @@ function quickAdd() {
   const name = h('input', { type: 'text', placeholder: 'e.g. Coffee with milk', 'aria-label': 'Food name' })
   const num = (label: string) => {
     const input = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 1 })
-    return [input, h('label', {}, label, input, note)] as const
+    return [input, h('label', {}, label, input)] as const
   }
   const [kcal, kcalRow] = num('Calories (kcal)')
   const [carbs, carbsRow] = num('Carbohydrate (g)')
