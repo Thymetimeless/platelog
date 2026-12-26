@@ -82,7 +82,7 @@ class OffClientTest {
         assertEquals(OffResult.Ok, submit())
         val req = seen.single()
         assertEquals("/cgi/product_jqm2.pl", req.path)
-        assertTrue(req.headers["user-agent"]!!.startsWith("PlateLog/9.9 (open-source Android app;"))
+        assertTrue(req.headers["user-agent"]!!.startsWith("Kalculator/9.9 (open-source Android app;"))
         assertTrue(req.headers["content-type"]!!.startsWith("application/x-www-form-urlencoded"))
         val f = form(req.body)
         assertEquals("ขนมทดสอบ", f["product_name"])
@@ -98,7 +98,7 @@ class OffClientTest {
         assertEquals("6.5", f["nutriment_proteins"])
         assertEquals("420", f["nutriment_sodium"])
         assertEquals("mg", f["nutriment_sodium_unit"])
-        assertEquals("PlateLog", f["app_name"])
+        assertEquals("Kalculator", f["app_name"])
         assertFalse(f.containsKey("nutriment_fiber"))
     }
 

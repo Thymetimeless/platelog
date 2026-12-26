@@ -38,8 +38,8 @@ fun LoginScreen(error: String?, busy: Boolean, onLogin: (String, String) -> Unit
         Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
-        Text("🍽️ PlateLog", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = p.text)
-        Text("Sign in to your PlateLog server. Your diary syncs with the web app.", color = p.muted)
+        Text("🍽️ Kalculator", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = p.text)
+        Text("Sign in to your Kalculator server. Your diary syncs with the web app.", color = p.muted)
         OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,

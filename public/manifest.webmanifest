@@ -1,6 +1,6 @@
 {
-  "name": "PlateLog",
-  "short_name": "PlateLog",
+  "name": "Kalculator",
+  "short_name": "Kalculator",
   "description": "Open-source calorie tracker: snap a meal photo or scan a barcode.",
   "start_url": "./",
   "scope": "./",

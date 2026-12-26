@@ -113,7 +113,7 @@ async function request(url: string, init: RequestInit, provider: string): Promis
   }
 }
 
-/** With an empty key the request goes through the PlateLog server (POST api/ai), which adds its own key and model. */
+/** With an empty key the request goes through the Kalculator server (POST api/ai), which adds its own key and model. */
 async function callGemini(key: string, model: string, c: Call): Promise<string> {
   const parts: object[] = (c.images ?? []).map((data) => ({ inline_data: { mime_type: 'image/jpeg', data } }))
   parts.push({ text: c.prompt }) // docs: text after the images
@@ -135,7 +135,7 @@ async function callGemini(key: string, model: string, c: Call): Promise<string> 
         },
       }),
     },
-    viaServer ? 'PlateLog server AI' : 'Gemini',
+    viaServer ? 'Kalculator server AI' : 'Gemini',
   )
   if (data?.promptFeedback?.blockReason) throw new Error(`Gemini blocked the request (${data.promptFeedback.blockReason}).`)
   const cand = data?.candidates?.[0]
@@ -204,7 +204,7 @@ const CALLERS = { gemini: callGemini, anthropic: callAnthropic, openai: callOpen
 
 async function ask(settings: Settings, c: Call): Promise<any> {
   const key = settings.keys[settings.provider]
-  // Signed in to a PlateLog server and no own Gemini key: the server's AI is used (its key never reaches the device).
+  // Signed in to a Kalculator server and no own Gemini key: the server's AI is used (its key never reaches the device).
   if (!key && !(settings.provider === 'gemini' && currentUser())) throw new Error('No API key set. Add one in Settings.')
   const model = settings.models[settings.provider] || PROVIDERS[settings.provider].defaultModel
   const text = await CALLERS[settings.provider](key ?? '', model, c)

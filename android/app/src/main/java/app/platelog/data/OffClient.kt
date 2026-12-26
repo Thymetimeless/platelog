@@ -41,7 +41,7 @@ class OffClient(
             parseReply(status, body).let { if (it != OffResult.Ok) return it }
 
             for ((field, bytes) in photos) {
-                val boundary = "----PlateLog" + UUID.randomUUID().toString().replace("-", "")
+                val boundary = "----Kalculator" + UUID.randomUUID().toString().replace("-", "")
                 val payload = buildMultipart(boundary, buildPhotoFields(account, product.code, field), "imgupload_$field", "$field.jpg", bytes)
                 val (s, b) = try {
                     post("/cgi/product_image_upload.pl", "multipart/form-data; boundary=$boundary", payload)
@@ -84,7 +84,7 @@ class OffClient(
         private val IMAGE_FIELDS = setOf("front", "nutrition", "ingredients")
 
         fun userAgent(appVersion: String) =
-            "PlateLog/$appVersion (open-source Android app; https://github.com/Thymetimeless/platelog)"
+            "Kalculator/$appVersion (open-source Android app; https://github.com/Thymetimeless/platelog)"
 
         /** "th" when the text has Thai letters, else "en": names are sent in their original language, not translated. */
         fun languageOf(text: String) = if (text.any { it in '฀'..'๿' }) "th" else "en"
@@ -134,9 +134,9 @@ class OffClient(
             p.saturatedFat?.let { add("nutriment_saturated-fat" to num(it)) }
             // The value is in mg, so the unit says so; OFF converts to its stored grams.
             p.sodiumMg?.let { add("nutriment_sodium" to num(it)); add("nutriment_sodium_unit" to "mg") }
-            add("app_name" to "PlateLog")
+            add("app_name" to "Kalculator")
             add("app_version" to appVersion)
-            add("comment" to "Added with PlateLog $appVersion")
+            add("comment" to "Added with Kalculator $appVersion")
         }
 
         fun buildPhotoFields(account: OffAccount, code: String, imageField: String): List<Pair<String, String>> = listOf(

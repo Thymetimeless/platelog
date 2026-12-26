@@ -100,7 +100,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("Widget", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
-            Text("Long-press the home screen, tap Widgets, then PlateLog. Resize it: each size has its own layout.", color = p.muted, fontSize = 13.sp)
+            Text("Long-press the home screen, tap Widgets, then Kalculator. Resize it: each size has its own layout.", color = p.muted, fontSize = 13.sp)
             val (theme0, alpha0) = remember { vm.widgetLook() }
             var theme by rememberSaveable { mutableStateOf(theme0) }
             var alpha by rememberSaveable { mutableFloatStateOf(alpha0.toFloat()) }
@@ -120,7 +120,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("App", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
-            Text("PlateLog ${s.version}", color = p.muted)
+            Text("Kalculator ${s.version}", color = p.muted)
             val update = s.update
             if (update != null) {
                 Text("Version ${update.versionName} is available.", color = p.text, fontWeight = FontWeight.Bold)

@@ -166,7 +166,7 @@ private fun Content() {
     Box(root.padding(PAD)) {
         when {
             !day.signedIn -> Column(GlanceModifier.fillMaxSize().clickable(open()), verticalAlignment = Alignment.CenterVertically) {
-                Text("PlateLog", style = style(p.muted, 12))
+                Text("Kalculator", style = style(p.muted, 12))
                 Text("Open the app and sign in.", style = style(p.text, 14, bold = true))
             }
             size.height < 110.dp -> Line(day, p, wide = size.width >= 240.dp)

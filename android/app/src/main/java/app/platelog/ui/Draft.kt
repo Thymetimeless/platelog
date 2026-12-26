@@ -12,7 +12,7 @@ fun loggedItem(name: String, grams: Double?, nutrients: Nutrients, servings: Dou
 
 /** "150 g", "1 unit", "2 units" or nothing. A "unit" is one serving, plate or piece (stored as servings). */
 fun amountText(grams: Double?, servings: Double?): String? = when {
-    servings != null -> "${AppViewModel.fmt(servings)} ${if (servings > 1) "units" else "unit"}"
+    servings != null -> "${AppViewModel.fmt(servings)}\u00A0${if (servings > 1) "units" else "unit"}"
     grams != null && grams > 0 -> "${AppViewModel.fmt(grams)} g"
     else -> null
 }

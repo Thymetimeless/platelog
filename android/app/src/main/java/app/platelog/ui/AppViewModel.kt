@@ -196,7 +196,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val result = withContext(Dispatchers.IO) { Updates.check(app) }
         val status = when (result) {
             is UpdateCheck.Available -> null
-            UpdateCheck.UpToDate -> "PlateLog is up to date."
+            UpdateCheck.UpToDate -> "Kalculator is up to date."
             UpdateCheck.AuthFailed -> "Sign in again to check for updates."
             is UpdateCheck.Failed -> "Could not check: ${result.reason}"
         }

@@ -1,7 +1,8 @@
-# PlateLog
+# Kalculator
 
-Open-source calorie tracker. A phone web app (installable as a PWA) plus a tiny self-hosted server for accounts
-and sync. A native Android app is being designed: see [docs/ANDROID.md](docs/ANDROID.md).
+Open-source calorie tracker: a phone web app (PWA), a native Android app with home-screen widgets, and a tiny
+self-hosted server for accounts and sync. It was first called PlateLog, and folder, service, package and header
+names still use `platelog` so existing installs keep working.
 
 It merges the strongest ideas of existing open-source trackers:
 
@@ -37,18 +38,73 @@ npm run build    # static files in dist/
 
 Live barcode scanning needs HTTPS (or localhost). Over plain HTTP the app falls back to a photo of the barcode.
 
-## Self-hosting with accounts and sync
+## Set up your own
 
-`server/server.py` (Python standard library + SQLite) serves the built app and a small JSON API with user accounts.
+You need a Linux machine that stays on (the server), a computer to build on, and HTTPS between the phone and the
+server. You run your own copy with your own accounts and keys; nothing is shared with anyone else's.
 
-1. Copy `dist/` to `~/platelog` and `server/server.py` to `~/platelog-server/` on your server.
-2. Install `server/platelog.service` as a systemd **user** unit (`~/.config/systemd/user/`) and enable it.
-   It listens on `127.0.0.1:8795`.
-3. Publish it privately, for example `tailscale serve --bg --set-path /platelog/ http://127.0.0.1:8795`
-   (the app expects to live under `/platelog/`).
-4. Add a user: `echo PASSWORD | python3 ~/platelog-server/server.py adduser NAME --db ~/platelog-server/platelog.db`
-   (`passwd` instead of `adduser` changes a password and signs that user out everywhere).
-5. Later updates: set `PLATELOG_SSH=user@host` in your environment and run `npm run deploy`.
+**Server needs:** Python 3 (standard library only), systemd, SSH access, and a way to serve HTTPS. The easy way is
+[Tailscale](https://tailscale.com) on both the server and the phone.
+**Computer needs:** git and Node.js 22 or newer. For the Android app also JDK 17 and the Android SDK (platform 35).
+
+### 1. Server and web app
+
+On your computer:
+
+```bash
+git clone https://github.com/Thymetimeless/platelog && cd platelog
+npm install && npm run build
+ssh user@host "mkdir -p platelog platelog-server .config/systemd/user"
+scp -r dist/. user@host:platelog/
+scp server/server.py user@host:platelog-server/
+scp server/platelog.service user@host:.config/systemd/user/
+```
+
+On the server:
+
+```bash
+# AI key (free tier at https://aistudio.google.com/apikey); skip if you do not want AI
+echo "GEMINI_API_KEY=your-key" > ~/platelog-server/.env && chmod 600 ~/platelog-server/.env
+systemctl --user daemon-reload && systemctl --user enable --now platelog
+sudo loginctl enable-linger "$USER"      # keep it running after you log out
+read -rs PW && echo "$PW" | python3 ~/platelog-server/server.py adduser NAME --db ~/platelog-server/platelog.db
+tailscale serve --bg --set-path /platelog/ http://127.0.0.1:8795
+```
+
+The server listens on `127.0.0.1:8795` only and the app must live under the `/platelog/` path. Open
+`https://your-host/platelog/` and sign in. `passwd` instead of `adduser` changes a password and signs that user out
+everywhere. Later updates: set `PLATELOG_SSH=user@host` and run `npm run deploy`.
+
+Without Tailscale, put any HTTPS reverse proxy in front of port 8795 under `/platelog/`. Do not expose it over plain
+HTTP, and think twice before putting it on the public internet.
+
+### 2. Android app
+
+There is no ready-made download: the server address is compiled into the app, and updates are signed with your key.
+
+1. Add your address to `~/.gradle/gradle.properties` (never commit it):
+   `platelogServerUrl=https://your-host/platelog/`
+2. Set `JAVA_HOME` (JDK 17) and `ANDROID_HOME` (the SDK).
+3. Try it: `cd android && ./gradlew assembleDebug`, then install `app/build/outputs/apk/debug/app-debug.apk`.
+4. For real use with in-app updates, make a signing key once and keep a backup of it:
+
+   ```bash
+   keytool -genkeypair -keystore release.jks -alias platelog -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   Write a properties file next to it with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, keep both
+   outside the repository, and set `PLATELOG_SIGNING` to that file. `./gradlew assembleRelease` builds the APK.
+5. Publishing updates to your server (Windows PowerShell; expects the JDK and SDK in `~/android-dev/jdk17` and
+   `~/android-dev/sdk`, or pass `-ToolsDir` and `-SigningProps`):
+   `.\scripts\publish.ps1 -VersionName 1.0 -Notes "First release"`.
+
+A debug build and a release build use different keys, so uninstall one before installing the other.
+
+### 3. Optional: Open Food Facts
+
+To add missing products, each user makes a free account at https://world.openfoodfacts.org and enters it in the app.
+If you publish your own fork, change the app name and contact URL sent to Open Food Facts in
+`android/app/src/main/java/app/platelog/data/OffClient.kt`.
 
 Security: passwords are stored as salted scrypt hashes; sessions use an HttpOnly, Secure, SameSite=Strict cookie;
 writes need an `X-PlateLog` header (CSRF); each user's data is separate. Serve it over HTTPS only.
@@ -59,7 +115,7 @@ wins). API keys never leave the device.
 
 ## AI
 
-**With a PlateLog server (recommended):** put `GEMINI_API_KEY=...` (free key at https://aistudio.google.com/apikey)
+**With a Kalculator server (recommended):** put `GEMINI_API_KEY=...` (free key at https://aistudio.google.com/apikey)
 in `~/platelog-server/.env` (`chmod 600`; the systemd unit reads it). Signed-in users then get photo and label reading
 through `POST /api/ai`; the key never reaches a phone or browser. Optional: `GEMINI_MODEL` (default
 `gemini-3.5-flash-lite`) and `AI_DAILY_LIMIT` per user (default 300).

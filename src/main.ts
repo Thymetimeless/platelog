@@ -69,7 +69,7 @@ document.addEventListener('visibilitychange', () => {
 const fmt = (n: number | undefined) => (n == null ? '–' : (Math.round(n * 100) / 100).toLocaleString())
 const fmt1 = fmt
 const amountText = (f: { grams: number | null; servings?: number }) =>
-  f.servings ? `${fmt(f.servings)} ${f.servings > 1 ? 'units' : 'unit'}` : f.grams ? `${fmt(f.grams)} g` : ''
+  f.servings ? `${fmt(f.servings)}\u00A0${f.servings > 1 ? 'units' : 'unit'}` : f.grams ? `${fmt(f.grams)} g` : ''
 const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 const nowTime = () => new Date().toTimeString().slice(0, 5)
 
@@ -503,7 +503,7 @@ function notFound(code: string, partial?: Product, reason?: string) {
     h('div', { class: 'card' },
       partial?.name ? h('h2', {}, partial.name) : null,
       h('p', {}, reason ?? `Open Food Facts has no nutrition facts for ${code} yet.`),
-      h('p', {}, 'Photograph the nutrition facts label and the AI will read it. PlateLog remembers it for the next scan.'),
+      h('p', {}, 'Photograph the nutrition facts label and the AI will read it. Kalculator remembers it for the next scan.'),
       h('div', { class: 'row' },
         h('button', { class: 'primary', onclick: () => requireKey() && pickImage((b) => labelFlow(code, b, partial), true) }, '🏷️ Photo of label'),
         h('button', { onclick: () => requireKey() && pickImage((b) => labelFlow(code, b, partial), false) }, '🖼 From gallery')),
@@ -795,7 +795,7 @@ function settings() {
   const s = store.getSettings()
   const provider = h('select', { 'aria-label': 'AI provider' },
     ...Object.entries(PROVIDERS).map(([id, p]) => h('option', { value: id, selected: id === s.provider }, p.label)))
-  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: store.currentUser() ? 'Empty = use your PlateLog server (Gemini)' : 'Paste your API key', 'aria-label': 'API key' })
+  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: store.currentUser() ? 'Empty = use your Kalculator server (Gemini)' : 'Paste your API key', 'aria-label': 'API key' })
   const model = h('input', { type: 'text', 'aria-label': 'Model' })
   const keyLink = h('a', { target: '_blank', rel: 'noopener' })
   let shown = s.provider
@@ -899,13 +899,13 @@ function settings() {
           h('p', {}, 'Signed in as ', h('b', {}, store.currentUser()!)),
           h('p', { class: 'muted small' }, sync.pending()
             ? `${sync.pending()} change(s) waiting to sync. They are sent automatically when the server is reachable.`
-            : 'Everything is synced to your PlateLog server.'),
+            : 'Everything is synced to your Kalculator server.'),
           h('button', { onclick: signOut }, 'Sign out'))
       : null,
     h('section', { class: 'card' },
       h('h2', {}, 'Your data'),
       h('p', { class: 'muted small' }, store.currentUser()
-        ? 'Your diary is saved on your PlateLog server and cached on this device. Export a backup now and then (API keys are not included).'
+        ? 'Your diary is saved on your Kalculator server and cached on this device. Export a backup now and then (API keys are not included).'
         : 'Everything is stored only on this device. Export a backup now and then (API keys are not included).'),
       h('div', { class: 'row' },
         h('button', { onclick: () => {
@@ -924,7 +924,7 @@ function settings() {
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => persist() && home() }, 'Save')),
     h('p', { class: 'muted small' },
       'Product data and images from ', h('a', { href: 'https://world.openfoodfacts.org', target: '_blank', rel: 'noopener' }, 'Open Food Facts'),
-      ' (data: Open Database License, images: CC BY-SA). PlateLog is open source.'),
+      ' (data: Open Database License, images: CC BY-SA). Kalculator is open source.'),
   )
 }
 
@@ -949,7 +949,7 @@ function loginView(message?: string) {
   paint([
     h('div', { class: 'login' },
       h('img', { src: './icon-192.png', alt: '', class: 'login-logo' }),
-      h('h1', {}, 'PlateLog'),
+      h('h1', {}, 'Kalculator'),
       h('p', { class: 'muted' }, 'Sign in to sync your food diary across your devices.'),
       h('form', { class: 'card', onsubmit: async (e: Event) => {
         e.preventDefault()
@@ -998,7 +998,7 @@ sync.setSignedOutHandler(() =>
   loginView('Your session has ended. Please sign in again; changes made on this device are kept and will sync.'))
 window.addEventListener('online', () => void sync.flush())
 
-// ---------- moving a diary from the old PlateLog address (it opens this page with #import=<base64url JSON>) ----------
+// ---------- moving a diary from the old Kalculator address (it opens this page with #import=<base64url JSON>) ----------
 const PENDING_IMPORT = 'platelog.pendingImport'
 
 /** Takes the data out of the address bar right away and keeps it until the user is signed in. */
@@ -1021,7 +1021,7 @@ function applyPendingImport() {
   sessionStorage.removeItem(PENDING_IMPORT)
   try {
     const n = (JSON.parse(json) as { entries?: unknown[] }).entries?.length ?? 0
-    if (!confirm(`Move ${n} food entries, plus water, weight, favorites and goals, from the old PlateLog link into this account?`)) return
+    if (!confirm(`Move ${n} food entries, plus water, weight, favorites and goals, from the old Kalculator link into this account?`)) return
     alert(`Moved ${store.importData(json)} new entries. They are being saved to your server.`)
   } catch (e) {
     alert(`Could not move the old data: ${(e as Error).message}`)

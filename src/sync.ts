@@ -1,4 +1,4 @@
-// Talks to the PlateLog server (server/server.py). localStorage stays the working copy so the app keeps working
+// Talks to the Kalculator server (server/server.py). localStorage stays the working copy so the app keeps working
 // offline; every change is queued here and sent in order whenever the server is reachable.
 
 export interface Op { method: 'PUT' | 'DELETE'; path: string; body?: unknown }
@@ -82,7 +82,7 @@ export async function login(username: string, password: string): Promise<string>
   try {
     res = await request('POST', 'login', { username, password })
   } catch {
-    throw new Error('Cannot reach the PlateLog server. Check your connection (Tailscale on?).')
+    throw new Error('Cannot reach the Kalculator server. Check your connection (Tailscale on?).')
   }
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(body.error || `Sign-in failed (${res.status})`)

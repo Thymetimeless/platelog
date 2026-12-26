@@ -81,7 +81,7 @@ class UpdateActivity : Activity() {
             Toast.makeText(this, "Downloading the update. Android will ask you to confirm.", Toast.LENGTH_LONG).show()
             InstallWorker.enqueue(this)
         } else {
-            Toast.makeText(this, "Allow PlateLog to install updates, then tap the notification again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Allow Kalculator to install updates, then tap the notification again.", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
         }
         finish()

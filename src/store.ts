@@ -287,7 +287,7 @@ export function exportData(): string {
 /** Merges a backup into this device. Every field is validated; data already on this device wins; API keys are kept. */
 export function importData(json: string): number {
   const data: unknown = JSON.parse(json)
-  if (!isObj(data) || data.app !== 'platelog' || !Array.isArray(data.entries)) throw new Error('Not a PlateLog backup file')
+  if (!isObj(data) || data.app !== 'platelog' || !Array.isArray(data.entries)) throw new Error('Not a Kalculator backup file')
   const known = new Set(getEntries().map((e) => e.id))
   const fresh: Entry[] = []
   for (const e of data.entries.map(cleanEntry)) {

@@ -8,7 +8,7 @@ const FIELDS = [
   'serving_size', 'serving_quantity', 'quantity', 'product_quantity', 'image_front_small_url',
 ].join(',')
 // Browsers drop User-Agent; Open Food Facts' own web app identifies itself with X-User-Agent instead.
-const HEADERS = { 'X-User-Agent': 'PlateLog/0.1 (open-source web app)' }
+const HEADERS = { 'X-User-Agent': 'Kalculator/0.1 (open-source web app)' }
 
 type Raw = Record<string, any>
 

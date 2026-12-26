@@ -301,7 +301,7 @@ object OpenFoodFacts {
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
-            conn.setRequestProperty("User-Agent", "PlateLog/1.0 (open-source Android app)")
+            conn.setRequestProperty("User-Agent", "Kalculator/1.0 (open-source Android app)")
             return when (conn.responseCode) {
                 404 -> null
                 429, 503 -> throw IOException("Open Food Facts is busy. Wait a minute and try again.")

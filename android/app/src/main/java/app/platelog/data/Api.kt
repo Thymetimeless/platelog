@@ -16,7 +16,7 @@ sealed interface Me {
 }
 
 /**
- * HTTP client for the PlateLog server API (server/server.py). The session cookie from sign-in is the only
+ * HTTP client for the Kalculator server API (server/server.py). The session cookie from sign-in is the only
  * credential; the password is never stored. [base] ends with "/", for example https://host/platelog/.
  */
 class Api(private val base: String, private val prefs: SharedPreferences) : Remote {
@@ -67,7 +67,7 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
         val r = try {
             call("POST", "login", JSONObject().put("username", username).put("password", password).toString())
         } catch (e: IOException) {
-            throw IOException("Cannot reach the PlateLog server. Is Tailscale on?", e)
+            throw IOException("Cannot reach the Kalculator server. Is Tailscale on?", e)
         }
         if (r.status != 200) throw IOException(errorText(r) ?: "Sign-in failed (${r.status})")
         cookie = r.setCookie.firstNotNullOfOrNull { Regex("$COOKIE_NAME=([^;]+)").find(it)?.groupValues?.get(1) }
@@ -111,7 +111,7 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
         val r = try {
             call("POST", "ai", body.toString(), timeoutMs = 180_000)
         } catch (e: IOException) {
-            throw IOException("Cannot reach the PlateLog server (${e.message}). Is Tailscale on?", e)
+            throw IOException("Cannot reach the Kalculator server (${e.message}). Is Tailscale on?", e)
         }
         if (r.status == 401) throw IOException("Your session has ended. Sign in again.")
         if (r.status != 200) {
