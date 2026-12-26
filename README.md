@@ -52,7 +52,7 @@ server. You run your own copy with your own accounts and keys; nothing is shared
 On your computer:
 
 ```bash
-git clone https://github.com/Thymetimeless/platelog && cd platelog
+git clone https://github.com/Thymetimeless/kalculator && cd kalculator
 npm install && npm run build
 ssh user@host "mkdir -p platelog platelog-server .config/systemd/user"
 scp -r dist/. user@host:platelog/

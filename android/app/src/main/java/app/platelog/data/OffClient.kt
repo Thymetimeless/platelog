@@ -84,7 +84,7 @@ class OffClient(
         private val IMAGE_FIELDS = setOf("front", "nutrition", "ingredients")
 
         fun userAgent(appVersion: String) =
-            "Kalculator/$appVersion (open-source Android app; https://github.com/Thymetimeless/platelog)"
+            "Kalculator/$appVersion (open-source Android app; https://github.com/Thymetimeless/kalculator)"
 
         /** "th" when the text has Thai letters, else "en": names are sent in their original language, not translated. */
         fun languageOf(text: String) = if (text.any { it in '฀'..'๿' }) "th" else "en"
