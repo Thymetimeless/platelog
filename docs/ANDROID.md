@@ -129,15 +129,10 @@ Then, in `android/`: `./gradlew testDebugUnitTest assembleDebug`. The APK is in 
 
 ## Releases and in-app updates
 
-The updater works like the expense tracker app's:
-
-- The app checks `GET /api/app/latest` when it opens and every six hours (WorkManager). A newer release shows an
-  "App update available" notification and an "Install update" button in Settings.
-- Tapping it asks once for "Install unknown apps", downloads `GET /api/app/download`, checks size and SHA-256, and
-  hands the APK to Android's installer. Android only installs an APK signed with the same key as the installed app.
-- Publish from `android/`: `.\scripts\publish.ps1 -VersionName 0.4 -Notes "What changed"`. It raises versionCode,
-  runs the tests, builds and verifies the signed APK, uploads it to `~/platelog-server/app-releases/` over SSH
-  (`PLATELOG_SSH=user@host`) and switches `latest.json` last. Commit the version bump afterwards.
-- The release key lives outside the repo; point `PLATELOG_SIGNING` at a properties file with `storeFile`,
-  `storePassword`, `keyAlias` and `keyPassword` (publish.ps1 defaults to `~/android-dev/keys/platelog-signing.properties`).
-  Keep a backup of it: without the same key, phones cannot update and must reinstall.
+- The app checks its update channel, a GitHub repository (default `Thymetimeless/kalculator`, changeable in
+  Settings), when it opens and every six hours. It reads `releases/latest/download/latest.json`, downloads
+  `kalculator.apk`, checks size and SHA-256, and hands it to Android's installer, which accepts only this app signed
+  with the same key.
+- Publish with `android/scripts/publish.ps1` (see the README). Public builds contain no server address;
+  `android/scripts/check-apk.ps1` stops a release that holds private data.
+- Back up the signing key: without it, installed apps cannot be updated.

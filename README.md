@@ -80,25 +80,35 @@ HTTP, and think twice before putting it on the public internet.
 
 ### 2. Android app
 
-There is no ready-made download: the server address is compiled into the app, and updates are signed with your key.
+**Use the published app.** Download `kalculator.apk` from the
+[latest release](https://github.com/Thymetimeless/kalculator/releases/latest), install it and type your server
+address at sign-in. The app holds no server address and no key. It checks its **update channel** (a GitHub
+repository's releases, `Thymetimeless/kalculator` by default) and offers newer versions.
 
-1. Add your address to `~/.gradle/gradle.properties` (never commit it):
-   `platelogServerUrl=https://your-host/platelog/`
-2. Set `JAVA_HOME` (JDK 17) and `ANDROID_HOME` (the SDK).
-3. Try it: `cd android && ./gradlew assembleDebug`, then install `app/build/outputs/apk/debug/app-debug.apk`.
-4. For real use with in-app updates, make a signing key once and keep a backup of it:
+Following a channel means trusting its owner: they decide what the app updates to. Releases here are signed with the
+certificate whose SHA-256 is `0e6f101262ea89af83614308c03fe54898e1bc0cd118e242ea0c417e1429d6de`
+(check with `apksigner verify --print-certs kalculator.apk`).
+
+**Or publish your own builds.** Android only updates an app with an APK signed by the same key, so your channel
+needs your key:
+
+1. Fork the repository. Install JDK 17 and the Android SDK, and set `JAVA_HOME` and `ANDROID_HOME`.
+2. Make a signing key once, keep a backup, and keep it out of the repository:
 
    ```bash
    keytool -genkeypair -keystore release.jks -alias platelog -keyalg RSA -keysize 4096 -validity 10000
    ```
 
-   Write a properties file next to it with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, keep both
-   outside the repository, and set `PLATELOG_SIGNING` to that file. `./gradlew assembleRelease` builds the APK.
-5. Publishing updates to your server (Windows PowerShell; expects the JDK and SDK in `~/android-dev/jdk17` and
+   Next to it, write a properties file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+3. Publish (Windows PowerShell with the GitHub CLI signed in; expects the JDK and SDK in `~/android-dev/jdk17` and
    `~/android-dev/sdk`, or pass `-ToolsDir` and `-SigningProps`):
-   `.\scripts\publish.ps1 -VersionName 1.0 -Notes "First release"`.
+   `.\android\scripts\publish.ps1 -VersionName 1.0 -Notes "First release"`.
+   The script builds without any server address and refuses to publish if the APK holds private data.
+4. Uninstall the other app (your diary stays on your server), install your release, and enter `you/your-fork` under
+   **Settings > App > Update channel**.
 
-A debug build and a release build use different keys, so uninstall one before installing the other.
+For a private build with your server address built in, put `platelogServerUrl=https://your-host/platelog/` in
+`~/.gradle/gradle.properties` and run `./gradlew assembleDebug`. Do not publish such a build.
 
 ### 3. Optional: Open Food Facts
 
