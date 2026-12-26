@@ -19,12 +19,22 @@ sealed interface Me {
  * HTTP client for the Kalculator server API (server/server.py). The session cookie from sign-in is the only
  * credential; the password is never stored. [base] ends with "/", for example https://host/platelog/.
  */
-class Api(private val base: String, private val prefs: SharedPreferences) : Remote {
+class Api(private val defaultBase: String, private val prefs: SharedPreferences) : Remote {
+    /** The server this phone talks to: the one typed at sign-in, else the one built into the app (empty in public builds). */
+    val server: String get() = prefs.getString(SERVER, null) ?: defaultBase
+    private val base get() = server
+
+    /** Switches server. The old server's session is dropped first, so it is never sent anywhere else. */
+    fun useServer(url: String) {
+        if (url != server) cookie = null
+        prefs.edit().putString(SERVER, url).apply()
+    }
+
     private var cookie: String?
         get() = prefs.getString(COOKIE, null)
         set(v) = prefs.edit().apply { if (v == null) remove(COOKIE) else putString(COOKIE, v) }.apply()
 
-    val hasSession get() = cookie != null
+    val hasSession get() = cookie != null && server.isNotEmpty()
 
     private class Reply(val status: Int, val text: String, val setCookie: List<String>)
 
@@ -49,16 +59,6 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
                 conn.disconnect()
             }
         }
-
-    /** A signed-in GET connection for streaming (app updates). Blocking: call from a worker. Null when signed out. */
-    fun open(path: String, timeoutMs: Int = 60_000): HttpURLConnection? {
-        val c = cookie ?: return null
-        return (URL(base + "api/" + path).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = timeoutMs
-            setRequestProperty("Cookie", "$COOKIE_NAME=$c")
-        }
-    }
 
     private fun errorText(r: Reply) = runCatching { JSONObject(r.text).optString("error") }.getOrNull()?.ifEmpty { null }
 
@@ -136,6 +136,7 @@ class Api(private val base: String, private val prefs: SharedPreferences) : Remo
     }
 
     companion object {
+        private const val SERVER = "server"
         private const val COOKIE = "session"
         private const val COOKIE_NAME = "platelog_session"
     }

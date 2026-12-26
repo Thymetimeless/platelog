@@ -15,6 +15,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import app.platelog.data.FoodItem
 import app.platelog.data.Gtin
+import app.platelog.data.normalizeChannel
+import app.platelog.data.normalizeServer
 import app.platelog.data.MealAi
 import kotlinx.coroutines.CancellationException
 import app.platelog.data.OpenFoodFacts
@@ -89,6 +91,8 @@ data class UiState(
     val version: String = "",
     val update: UpdateInfo? = null,
     val updateStatus: String? = null, // result of the last "Check for updates"
+    val server: String = "",
+    val channel: String = "",
     val add: AddState = AddState(),
     val offUser: String? = null, // the saved Open Food Facts username (never the password)
 )
@@ -106,7 +110,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(UiState(version = Installer.installedVersionName(app), update = Updates.available(app), offUser = OffAccountStore(prefs).get()?.user))
     val state: StateFlow<UiState> = _state
 
+    private fun blank() = UiState(screen = Screen.Login, version = _state.value.version, server = api.server, channel = Updates.channel(getApplication()))
+
     init {
+        _state.update { it.copy(server = api.server, channel = Updates.channel(app)) }
         Diary.onSignedOut = { _state.update { it.copy(screen = Screen.Login, loginError = SESSION_ENDED) } }
         if (api.hasSession) {
             _state.update { it.copy(screen = Screen.Today, username = prefs.getString(USER, null)) }
@@ -150,9 +157,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         reload()
     }
 
-    fun login(username: String, password: String) = viewModelScope.launch {
+    fun login(server: String, username: String, password: String) = viewModelScope.launch {
+        val url = normalizeServer(server)
+        if (url == null) {
+            _state.update { it.copy(loginError = "Enter your server address, like https://your-host/platelog/") }
+            return@launch
+        }
         _state.update { it.copy(busy = true, loginError = null) }
         try {
+            if (api.server.isNotEmpty() && api.server != url) { // another server is another diary
+                repo.clear()
+                prefs.edit().remove(USER).apply()
+            }
+            api.useServer(url)
+            _state.update { it.copy(server = url) }
             val name = api.login(username.trim(), password)
             val previous = prefs.getString(USER, null)
             if (previous != null && !previous.equals(name, ignoreCase = true)) repo.clear() // another account's cache
@@ -174,7 +192,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.clear()
         PlateWidget.redraw(getApplication())
         prefs.edit().remove(USER).apply()
-        _state.update { UiState(screen = Screen.Login, offUser = offAccount.get()?.user) }
+        _state.update { blank() }
     }
 
     /** Jumps to today's date (app opened or midnight passed); leaves an add/review screen alone so a photo or scan in progress is not moved to another day. */
@@ -191,13 +209,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Asks the server for a newer app; the notification and Settings show it. */
     fun checkUpdate(): Job = viewModelScope.launch {
-        if (!api.hasSession) return@launch
         val app = getApplication<Application>()
         val result = withContext(Dispatchers.IO) { Updates.check(app) }
         val status = when (result) {
             is UpdateCheck.Available -> null
             UpdateCheck.UpToDate -> "Kalculator is up to date."
-            UpdateCheck.AuthFailed -> "Sign in again to check for updates."
+            UpdateCheck.AuthFailed -> "Could not check: the release page refused the request."
             is UpdateCheck.Failed -> "Could not check: ${result.reason}"
         }
         _state.update { it.copy(update = Updates.available(app), updateStatus = status) }
@@ -209,6 +226,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setWidgetLook(theme: String, alpha: Int) {
         prefs.edit().putString(WidgetLook.THEME, theme).putInt(WidgetLook.ALPHA, alpha.coerceIn(0, 100)).apply()
         viewModelScope.launch { PlateWidget.redraw(getApplication()) }
+    }
+
+    /** Where updates come from: a GitHub "owner/repo". Null on success, else why it was refused. */
+    fun setChannel(input: String): String? {
+        val channel = normalizeChannel(input) ?: return "Enter a GitHub repository, like owner/kalculator"
+        Updates.setChannel(getApplication(), channel)
+        _state.update { it.copy(channel = channel, update = null, updateStatus = null) }
+        checkUpdate()
+        return null
     }
 
     fun open(screen: Screen) = _state.update { it.copy(screen = screen) }

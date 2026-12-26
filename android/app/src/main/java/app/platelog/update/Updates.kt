@@ -19,6 +19,10 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.platelog.Diary
+import app.platelog.data.DEFAULT_CHANNEL
+import app.platelog.data.releaseUrl
+import java.net.HttpURLConnection
+import java.net.URL
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -31,18 +35,35 @@ object Updates {
 
     private const val CHANNEL = "updates"
     private const val KEY = "update_info"
+    private const val CHANNEL_KEY = "update_channel"
 
-    fun api(context: Context) = Diary.api(context)
     private fun prefs(context: Context) = Diary.prefs(context)
 
     /** The newer release the server offered at the last check, or null. */
     fun available(context: Context): UpdateInfo? =
         UpdateInfo.parse(prefs(context).getString(KEY, null))?.takeIf { it.isNewerThan(Installer.installedVersionCode(context)) }
 
-    /** Checks the server (blocking), remembers the answer and shows or removes the notification. */
+    /** The GitHub repository updates come from. */
+    fun channel(context: Context): String = prefs(context).getString(CHANNEL_KEY, null) ?: DEFAULT_CHANNEL
+
+    fun setChannel(context: Context, channel: String) {
+        prefs(context).edit().putString(CHANNEL_KEY, channel).remove(KEY).apply() // an offer from the old channel no longer counts
+        refresh(context)
+    }
+
+    /** Public release files, so no sign-in is involved. Redirects stay on HTTPS. */
+    fun client(context: Context) = UpdateClient { path ->
+        val file = if (path == "app/latest") "latest.json" else "kalculator.apk"
+        (URL(releaseUrl(channel(context), file)).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+        }
+    }
+
+    /** Checks the channel (blocking), remembers the answer and shows or removes the notification. */
     fun check(context: Context): UpdateCheck {
         val app = context.applicationContext
-        val result = UpdateClient(api(app)::open).check(Installer.installedVersionCode(app))
+        val result = client(app).check(Installer.installedVersionCode(app))
         when (result) {
             is UpdateCheck.Available -> prefs(app).edit().putString(KEY, result.info.toJson()).apply()
             UpdateCheck.UpToDate -> prefs(app).edit().remove(KEY).apply()
@@ -110,7 +131,7 @@ class InstallWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val app = applicationContext
         val info = Updates.available(app) ?: return Result.success()
         val file = File(app.cacheDir, "update.apk")
-        when (val result = UpdateClient(Updates.api(app)::open).download(info, file)) {
+        when (val result = Updates.client(app).download(info, file)) {
             is DownloadResult.Ok -> try {
                 Installer.install(app, result.file)
             } catch (e: Exception) {

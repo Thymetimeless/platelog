@@ -13,9 +13,10 @@ val signingProps: Properties? = System.getenv("PLATELOG_SIGNING")
     ?.takeIf { it.exists() }
     ?.let { source -> Properties().apply { source.inputStream().use { load(it) } } }
 
-// The server address is not in the repo: put platelogServerUrl=https://host/platelog/ in ~/.gradle/gradle.properties.
-val serverUrl = ((findProperty("platelogServerUrl") as String?) ?: "https://platelog.example.ts.net/platelog/")
-    .let { if (it.endsWith("/")) it else "$it/" }
+// A server address built into a private build (~/.gradle/gradle.properties: platelogServerUrl=https://host/platelog/).
+// Public releases are built with it empty, and each user types their own address at sign-in.
+val serverUrl = (findProperty("platelogServerUrl") as String?).orEmpty()
+    .let { if (it.isEmpty() || it.endsWith("/")) it else "$it/" }
 
 android {
     namespace = "app.platelog"

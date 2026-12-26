@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,18 +30,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun LoginScreen(error: String?, busy: Boolean, onLogin: (String, String) -> Unit) {
+fun LoginScreen(savedServer: String, error: String?, busy: Boolean, onLogin: (String, String, String) -> Unit) {
     val p = LocalPalette.current
     var user by rememberSaveable { mutableStateOf("") }
     var pass by rememberSaveable { mutableStateOf("") }
-    val submit = { if (user.isNotBlank() && pass.isNotEmpty() && !busy) onLogin(user, pass) }
+    var server by rememberSaveable { mutableStateOf(savedServer) }
+    val submit = { if (server.isNotBlank() && user.isNotBlank() && pass.isNotEmpty() && !busy) onLogin(server, user, pass) }
 
     Column(
-        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().padding(24.dp),
+        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         Text("🍽️ Kalculator", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = p.text)
         Text("Sign in to your Kalculator server. Your diary syncs with the web app.", color = p.muted)
+        OutlinedTextField(server, { server = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true,
+            placeholder = { Text("https://your-host/platelog/") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false))
         OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,

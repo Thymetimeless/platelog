@@ -31,7 +31,11 @@ object Diary {
     fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences("platelog", Context.MODE_PRIVATE)
 
     fun api(context: Context): Api = api ?: synchronized(this) {
-        api ?: Api(BuildConfig.SERVER_URL, prefs(context)).also { api = it }
+        api ?: Api(BuildConfig.SERVER_URL, prefs(context)).also {
+            api = it
+            // Remember a built-in address, so a later public build (which has none) keeps using it.
+            if (it.server.isNotEmpty()) it.useServer(it.server)
+        }
     }
 
     fun repo(context: Context): Repo = repo ?: synchronized(this) {

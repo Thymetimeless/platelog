@@ -39,6 +39,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import kotlin.math.roundToInt
+import app.platelog.data.DEFAULT_CHANNEL
 import app.platelog.data.Goals
 import app.platelog.update.Updates
 
@@ -132,6 +133,14 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
                 s.updateStatus?.let { Text(it, color = p.muted, fontSize = 13.sp) }
                 OutlinedButton(onClick = { vm.checkUpdate() }, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
             }
+            var channel by rememberSaveable(s.channel) { mutableStateOf(s.channel) }
+            var channelError by rememberSaveable { mutableStateOf<String?>(null) }
+            TextBox("Update channel (GitHub owner/repo)", channel, Modifier.fillMaxWidth()) { channel = it.trim(); channelError = null }
+            Text("Updates come from this repository's releases. Android only installs a build signed with the same key as the app you have; " +
+                "to follow your own channel, install your own build once. Only choose a channel you trust.", color = p.muted, fontSize = 13.sp)
+            channelError?.let { Text(it, color = p.danger, fontSize = 13.sp) }
+            if (channel != s.channel) OutlinedButton(onClick = { channelError = vm.setChannel(channel) }, modifier = Modifier.fillMaxWidth()) { Text("Use this channel") }
+            if (s.channel != DEFAULT_CHANNEL) TextButton({ vm.setChannel(DEFAULT_CHANNEL); channelError = null }) { Text("Back to the default channel") }
         }
 
         Column(
@@ -140,6 +149,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
         ) {
             Text("Account", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.text)
             Text("Signed in as ${s.username ?: "…"}", color = p.muted)
+            Text(s.server, color = p.muted, fontSize = 13.sp)
             s.offUser?.let { off ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Open Food Facts: signed in as $off", color = p.muted, modifier = Modifier.weight(1f))
