@@ -378,17 +378,17 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
                     if (drafts.size > 1) TextButton({ drafts.removeAt(i) }) { Text("Remove", color = p.danger) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(d.byServing, { d.useServings(true) }, { Text("Serving") })
+                    FilterChip(d.byServing, { d.useServings(true) }, { Text("Unit") })
                     FilterChip(!d.byServing, { d.useServings(false) }, { Text("Grams") })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Num(if (d.byServing) "Servings" else "Amount (g)", d.amount, Modifier.weight(1f)) { d.changeAmount(it) }
-                    Num("Calories (kcal)", d.kcal, Modifier.weight(1f)) { d.kcal = it; d.rebase() }
+                    Num(if (d.byServing) "Units" else "Amount (g)", d.amount, Modifier.weight(1f), d.unitWeight) { d.changeAmount(it) }
+                    Num("Calories (kcal)", d.kcal, Modifier.weight(1f), d.perUnit(d.kcal)) { d.kcal = it; d.rebase() }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Num("Protein (g)", d.protein, Modifier.weight(1f)) { d.protein = it; d.rebase() }
-                    Num("Carbs (g)", d.carbs, Modifier.weight(1f)) { d.carbs = it; d.rebase() }
-                    Num("Fat (g)", d.fat, Modifier.weight(1f)) { d.fat = it; d.rebase() }
+                    Num("Protein (g)", d.protein, Modifier.weight(1f), d.perUnit(d.protein)) { d.protein = it; d.rebase() }
+                    Num("Carbs (g)", d.carbs, Modifier.weight(1f), d.perUnit(d.carbs)) { d.carbs = it; d.rebase() }
+                    Num("Fat (g)", d.fat, Modifier.weight(1f), d.perUnit(d.fat)) { d.fat = it; d.rebase() }
                 }
                 d.offNote?.let { Text(it, color = if (d.estimate != null) p.accent else p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 d.offCode?.let { OffLink(it) }
@@ -458,8 +458,9 @@ fun IdeasScreen(s: UiState, vm: AppViewModel) {
 }
 
 @Composable
-internal fun Num(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(value, { v -> onChange(v.filter { it.isDigit() || it == '.' }.take(7)) }, modifier,
-        label = { Text(label, fontSize = 12.sp) }, singleLine = true,
+internal fun Num(label: String, value: String, modifier: Modifier, note: String? = null, onChange: (String) -> Unit) {
+    OutlinedTextField(value, { v -> onChange(cleanNumber(v).take(7)) }, modifier,
+        label = { Text(label, fontSize = 12.sp) }, placeholder = { Text("0", color = LocalPalette.current.muted.copy(alpha = 0.5f)) },
+        supportingText = note?.let { { Text(it) } }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next))
 }

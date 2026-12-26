@@ -69,7 +69,7 @@ document.addEventListener('visibilitychange', () => {
 const fmt = (n: number | undefined) => (n == null ? '–' : (Math.round(n * 100) / 100).toLocaleString())
 const fmt1 = fmt
 const amountText = (f: { grams: number | null; servings?: number }) =>
-  f.servings ? ` ${fmt(f.servings)} ${f.servings > 1 ? 'servings' : 'serving'}` : f.grams ? ` ${fmt(f.grams)} g` : ''
+  f.servings ? `${fmt(f.servings)} ${f.servings > 1 ? 'units' : 'unit'}` : f.grams ? `${fmt(f.grams)} g` : ''
 const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 const nowTime = () => new Date().toTimeString().slice(0, 5)
 
@@ -367,26 +367,37 @@ function nutritionEditor(grams: number | null, nutrients: Nutrients, onChange: (
   const state = { amount: servings ?? grams ?? 1, n: { ...nutrients } }
   let anchor = { amount: state.amount, n: { ...nutrients } }
   const FIELDS = [['kcal', 'Calories (kcal)'], ['protein', 'Protein (g)'], ['carbs', 'Carbs (g)'], ['fat', 'Fat (g)']] as const
-  const show1 = (k: string, v: number) => String(k === 'kcal' ? Math.round(v) : Math.round(v * 10) / 10)
+  // Zero is left to the placeholder, so typing does not give "05".
+  const show1 = (k: string, v: number) => v ? String(k === 'kcal' ? Math.round(v) : Math.round(v * 10) / 10) : ''
+  // Counted in units: what one unit gives is written under each field.
+  const notes = new Map<string, HTMLElement>()
+  const showPerUnit = () => {
+    for (const [k, note] of notes) note.textContent = state.amount > 0 ? ` ${fmt(state.n[k as 'kcal'] / state.amount)} per unit` : ''
+  }
   const inputs = FIELDS.map(([k, label]) => {
-    const input = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: k === 'kcal' ? 1 : 0.1, value: show1(k, state.n[k]) })
+    const input = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: k === 'kcal' ? 1 : 0.1, value: show1(k, state.n[k]), placeholder: '0' })
+    const note = h('small', { class: 'muted block' })
+    if (servings) notes.set(k, note)
     input.addEventListener('input', () => {
       state.n[k] = Math.max(0, Number(input.value) || 0)
       anchor = { amount: state.amount, n: { ...state.n } }
+      showPerUnit()
       onChange()
     })
-    return [k, input, h('label', { class: `nut nut-${k}` }, label, input)] as const
+    return [k, input, h('label', { class: `nut nut-${k}` }, label, input, note)] as const
   })
   const amount = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: grams ? 5 : 0.25, value: state.amount })
   amount.addEventListener('input', () => {
     state.amount = Math.max(0, Number(amount.value) || 0)
     state.n = anchor.amount > 0 ? scale(anchor.n, state.amount / anchor.amount) : { ...anchor.n }
     for (const [k, input] of inputs) input.value = show1(k, state.n[k])
+    showPerUnit()
     onChange()
   })
   const el = h('div', { class: 'nutri-edit' },
-    h('label', { class: 'nut-amount' }, grams ? 'Amount (g)' : servings ? 'Servings' : 'Portion (× this amount)', amount),
+    h('label', { class: 'nut-amount' }, grams ? 'Amount (g)' : servings ? 'Units' : 'Portion (× this amount)', amount),
     h('div', { class: 'nut-grid' }, ...inputs.map(([, , label]) => label)))
+  showPerUnit()
   return { el, state }
 }
 
@@ -525,7 +536,7 @@ async function labelFlow(code: string, blob: Blob, partial?: Product) {
 function productView(p: Product, source: Source) {
   const byGrams = !!(p.per100 || p.servingGrams)
   const start = p.servingGrams ?? p.packageGrams ?? 100
-  const amount = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: byGrams ? 5 : 0.5, value: byGrams ? start : 1, 'aria-label': byGrams ? 'Grams' : 'Servings' })
+  const amount = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: byGrams ? 5 : 0.5, value: byGrams ? start : 1, 'aria-label': byGrams ? 'Grams' : 'Units' })
   const preview = h('p', { class: 'total' })
   const calc = (): Nutrients | null => {
     const a = Number(amount.value) || 0
@@ -558,7 +569,7 @@ function productView(p: Product, source: Source) {
             h('td', {}, p.per100?.[k] != null ? `${(k === 'kcal' || k === 'sodium' ? fmt : fmt1)(p.per100[k])} ${unit}` : '–'),
             h('td', {}, p.perServing?.[k] != null ? `${(k === 'kcal' || k === 'sodium' ? fmt : fmt1)(p.perServing[k])} ${unit}` : '–')))))),
     h('section', { class: 'card' },
-      h('label', { class: 'amount' }, byGrams ? 'Amount eaten (g)' : 'Servings eaten', amount),
+      h('label', { class: 'amount' }, byGrams ? 'Amount eaten (g)' : 'Units eaten', amount),
       h('div', { class: 'row wrap' },
         byGrams && p.servingGrams ? quick(`1 serving (${fmt(p.servingGrams)} g)`, p.servingGrams) : null,
         byGrams && p.packageGrams ? quick(`Whole pack (${fmt(p.packageGrams)} g)`, p.packageGrams) : null,
@@ -610,7 +621,7 @@ function quickAdd() {
   const name = h('input', { type: 'text', placeholder: 'e.g. Coffee with milk', 'aria-label': 'Food name' })
   const num = (label: string) => {
     const input = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 1 })
-    return [input, h('label', {}, label, input)] as const
+    return [input, h('label', {}, label, input, note)] as const
   }
   const [kcal, kcalRow] = num('Calories (kcal)')
   const [carbs, carbsRow] = num('Carbohydrate (g)')

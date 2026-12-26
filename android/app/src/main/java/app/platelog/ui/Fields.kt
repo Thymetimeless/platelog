@@ -30,6 +30,9 @@ internal fun TextBox(label: String, value: String, modifier: Modifier, onChange:
     )
 }
 
+/** Digits and a decimal point only, without leading zeros ("05" is 5, "0.5" stays). */
+internal fun cleanNumber(v: String) = v.filter { it.isDigit() || it == '.' }.replace(Regex("^0+(?=\\d)"), "")
+
 /** A search field with the keyboard's Search key and a button to clear it. */
 @Composable
 internal fun SearchBox(label: String, value: String, modifier: Modifier, onSearch: () -> Unit = {}, onChange: (String) -> Unit) {

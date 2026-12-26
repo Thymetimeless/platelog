@@ -170,7 +170,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel) {
 @Composable
 private fun NumberField(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
     OutlinedTextField(
-        value, { v -> onChange(v.filter(Char::isDigit).take(5)) }, modifier,
+        value, { v -> onChange(cleanNumber(v).filter(Char::isDigit).take(5)) }, modifier,
         label = { Text(label) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
     )

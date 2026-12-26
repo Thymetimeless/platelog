@@ -130,7 +130,7 @@ private fun WeightDialog(weights: List<Weight>, onSave: (Double) -> Unit, onDele
         title = { Text("Weight today") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(kg, { v -> kg = v.filter { it.isDigit() || it == '.' }.take(5) }, singleLine = true,
+                OutlinedTextField(kg, { v -> kg = cleanNumber(v).take(5) }, singleLine = true,
                     label = { Text("Kilograms") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 weights.takeLast(5).reversed().forEach { w ->
                     Row(verticalAlignment = Alignment.CenterVertically) {

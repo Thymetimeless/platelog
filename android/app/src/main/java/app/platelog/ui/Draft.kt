@@ -10,9 +10,9 @@ import app.platelog.data.Nutrients
 fun loggedItem(name: String, grams: Double?, nutrients: Nutrients, servings: Double?, offCode: String?) =
     FoodItem(name, grams ?: 0.0, nutrients, offCode = offCode, servings = servings ?: if (grams == null) 1.0 else null)
 
-/** "150 g", "1 serving", "2 servings" or nothing. */
+/** "150 g", "1 unit", "2 units" or nothing. A "unit" is one serving, plate or piece (stored as servings). */
 fun amountText(grams: Double?, servings: Double?): String? = when {
-    servings != null -> "${AppViewModel.fmt(servings)} ${if (servings > 1) "servings" else "serving"}"
+    servings != null -> "${AppViewModel.fmt(servings)} ${if (servings > 1) "units" else "unit"}"
     grams != null && grams > 0 -> "${AppViewModel.fmt(grams)} g"
     else -> null
 }
@@ -39,8 +39,17 @@ internal class Draft(item: FoodItem) {
     private var base = item.nutrients // full precision, for [baseAmount]
     private var baseAmount = amount.d() // 0 = the values are not tied to an amount yet
 
-    val valid get() = kcal.toDoubleOrNull() != null &&
+    val valid get() = (kcal.isEmpty() || kcal.toDoubleOrNull() != null) &&
         if (byServing) amount.d() > 0 else amount.isEmpty() || amount.toDoubleOrNull() != null
+
+    /** What one unit of [total] is, shown under its field. Null in grams mode or without a unit count. */
+    fun perUnit(total: String): String? {
+        val a = amount.d()
+        return if (byServing && a > 0) "${AppViewModel.fmt(total.d() / a)} per unit" else null
+    }
+
+    /** The weight of one unit, when known. */
+    val unitWeight get() = servingGrams?.takeIf { byServing }?.let { "1 unit = ${AppViewModel.fmt(it)} g" }
 
     fun changeAmount(v: String) {
         amount = v
@@ -87,7 +96,8 @@ internal class Draft(item: FoodItem) {
     )
 
     private companion object {
-        fun r(v: Double) = AppViewModel.fmt(v) // as recorded (up to 2 decimals), so editing does not round the saved values
+        // As recorded (up to 2 decimals), so editing does not round the saved values. Zero shows as a faint hint, not as text.
+        fun r(v: Double) = if (v == 0.0) "" else AppViewModel.fmt(v)
         fun String.d() = toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
     }
 }

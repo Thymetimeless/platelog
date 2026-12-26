@@ -292,7 +292,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             } else {
                 setAdd { it.copy(working = null, items = listOf(FoodItem(p.displayName(), grams, n, offCode = code, servings = p.servingGrams?.let { 1.0 }, servingGrams = p.servingGrams)), notes =
-                    listOfNotNull(p.servingGrams?.let { g -> "One serving is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
+                    listOfNotNull(p.servingGrams?.let { g -> "One unit is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
                         .joinToString(", ").replaceFirstChar { it.uppercase() }.let { if (it.isEmpty()) "Values from Open Food Facts." else "$it." },
                     source = "barcode", barcode = code) }
             }
@@ -319,7 +319,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun productNotes(p: Product) =
-        listOfNotNull(p.servingGrams?.let { g -> "One serving is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
+        listOfNotNull(p.servingGrams?.let { g -> "One unit is ${fmt(g)} g" }, p.packageGrams?.let { g -> "the pack is ${fmt(g)} g" })
             .joinToString(", ").replaceFirstChar { it.uppercase() }.let { if (it.isEmpty()) "" else "$it." }
 
     fun searchOnline(query: String) = viewModelScope.launch {

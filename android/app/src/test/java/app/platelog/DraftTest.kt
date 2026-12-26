@@ -14,6 +14,10 @@ class DraftTest {
         d.kcal = "500"; d.rebase()
         d.changeAmount("2")
         assertEquals(1000.0, d.toItem().nutrients.kcal, 0.0)
+        assertEquals("500 per unit", d.perUnit(d.kcal))
+        assertEquals("", d.protein) // zero is only a faint hint, so typing does not give "05"
+        assertEquals("5", app.platelog.ui.cleanNumber("05"))
+        assertEquals("0.5", app.platelog.ui.cleanNumber("0.5"))
         assertEquals(2.0, d.toItem().servings!!, 0.0)
         d.useServings(false)
         assertEquals("", d.amount)
