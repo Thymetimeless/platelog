@@ -43,11 +43,13 @@ data class Entry(
     val source: String, // photo | barcode | label | text | search | manual
     val barcode: String? = null,
     val meal: String = "snack", // not shown any more; kept so stored data keeps the web app's shape
+    val servings: Double? = null, // logged by the serving or plate instead of by weight
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("date", date); put("time", time); put("meal", meal); put("name", name)
         put("grams", grams ?: JSONObject.NULL); put("nutrients", nutrients.toJson()); put("source", source)
         barcode?.let { put("barcode", it) }
+        servings?.let { put("servings", it) }
     }
 
     companion object {
@@ -64,6 +66,7 @@ data class Entry(
                 nutrients = n, source = o.optString("source").ifEmpty { "manual" },
                 barcode = o.optString("barcode").takeIf { it.matches(Regex("""^\d{8,14}$""")) },
                 meal = o.optString("meal").ifEmpty { "snack" },
+                servings = o.optDouble("servings").takeIf { it.isFinite() && it > 0 },
             )
         }
     }
@@ -86,9 +89,9 @@ data class Goals(val kcal: Int = 2000, val carbs: Int = 210, val protein: Int = 
 }
 
 /** A saved food (web app: store.ts Favorite). */
-data class Favorite(val id: String, val name: String, val grams: Double?, val nutrients: Nutrients, val source: String, val barcode: String? = null) {
+data class Favorite(val id: String, val name: String, val grams: Double?, val nutrients: Nutrients, val source: String, val barcode: String? = null, val servings: Double? = null) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("grams", grams ?: JSONObject.NULL)
-        .put("nutrients", nutrients.toJson()).put("source", source).apply { barcode?.let { put("barcode", it) } }
+        .put("nutrients", nutrients.toJson()).put("source", source).apply { barcode?.let { put("barcode", it) }; servings?.let { put("servings", it) } }
 
     companion object {
         fun from(o: JSONObject): Favorite? {
@@ -96,7 +99,8 @@ data class Favorite(val id: String, val name: String, val grams: Double?, val nu
             val n = Nutrients.from(o.optJSONObject("nutrients")) ?: return null
             val grams = if (o.isNull("grams")) null else o.optDouble("grams").takeIf { it.isFinite() && it > 0 }
             return Favorite(id, o.optString("name").ifEmpty { "Food" }, grams, n, o.optString("source").ifEmpty { "manual" },
-                o.optString("barcode").takeIf { it.matches(Regex("""^\d{8,14}$""")) })
+                o.optString("barcode").takeIf { it.matches(Regex("""^\d{8,14}$""")) },
+                o.optDouble("servings").takeIf { it.isFinite() && it > 0 })
         }
     }
 }

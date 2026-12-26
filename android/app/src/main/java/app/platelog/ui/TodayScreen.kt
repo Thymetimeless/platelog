@@ -267,7 +267,7 @@ internal fun FoodRow(e: Entry, onClick: () -> Unit) {
             Text(e.name, fontWeight = FontWeight.Bold, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val n = e.nutrients
             // Non-breaking spaces keep each "Fat 42 g" together when the line wraps.
-            Text("Protein ${AppViewModel.fmt(n.protein)} g · Carbs ${AppViewModel.fmt(n.carbs)} g · Fat ${AppViewModel.fmt(n.fat)} g",
+            Text("Protein ${AppViewModel.fmt(n.protein)} g · Carbs ${AppViewModel.fmt(n.carbs)} g · Fat ${AppViewModel.fmt(n.fat)} g" + (e.servings?.let { " · ${amountText(null, it)}" } ?: ""),
                 color = p.muted, fontSize = 12.sp)
         }
         Text("${AppViewModel.fmt(e.nutrients.kcal)} kcal", fontWeight = FontWeight.ExtraBold, color = p.accent)

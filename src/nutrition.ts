@@ -20,6 +20,7 @@ export interface Entry {
   meal: Meal
   name: string
   grams: number | null
+  servings?: number // logged by the serving or plate instead of by weight
   nutrients: Nutrients
   source: Source
   barcode?: string

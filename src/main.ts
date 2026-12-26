@@ -68,6 +68,8 @@ document.addEventListener('visibilitychange', () => {
 // Values as recorded, not rounded to whole units: 0.1 stays 0.1 (at most 2 decimals, same as the Android app).
 const fmt = (n: number | undefined) => (n == null ? '–' : (Math.round(n * 100) / 100).toLocaleString())
 const fmt1 = fmt
+const amountText = (f: { grams: number | null; servings?: number }) =>
+  f.servings ? ` ${fmt(f.servings)} ${f.servings > 1 ? 'servings' : 'serving'}` : f.grams ? ` ${fmt(f.grams)} g` : ''
 const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 const nowTime = () => new Date().toTimeString().slice(0, 5)
 
@@ -260,7 +262,7 @@ function home() {
             h('li', {},
               h('button', { class: 'entry', 'aria-label': `Edit ${e.name}`, onclick: () => editEntry(e) },
                 h('span', { class: 'time' }, e.time),
-                h('span', { class: 'name' }, e.name, e.grams ? h('small', {}, ` ${fmt(e.grams)} g`) : null,
+                h('span', { class: 'name' }, e.name, h('small', {}, ` ${amountText(e)}`),
                   h('small', { class: 'muted block' }, macroText(e.nutrients))),
                 h('b', {}, fmt(e.nutrients.kcal))),
               h('button', { class: 'icon del', 'aria-label': `Delete ${e.name}`, onclick: () => { if (confirm(`Delete "${e.name}"?`)) { store.deleteEntry(e.id); home() } } }, '×')))))
@@ -360,8 +362,9 @@ const macroText = (n: Nutrients) => `Protein ${fmt1(n.protein)} g · Carbs ${fmt
  * (or the AI) set, so typing "6" on the way to "60" never loses precision; editing a nutrient sets it directly.
  * Without grams (e.g. quick add) the amount is a portion multiplier.
  */
-function nutritionEditor(grams: number | null, nutrients: Nutrients, onChange: () => void) {
-  const state = { amount: grams ?? 1, n: { ...nutrients } }
+function nutritionEditor(grams: number | null, nutrients: Nutrients, onChange: () => void, servings?: number) {
+  if (servings) grams = null // counted in servings
+  const state = { amount: servings ?? grams ?? 1, n: { ...nutrients } }
   let anchor = { amount: state.amount, n: { ...nutrients } }
   const FIELDS = [['kcal', 'Calories (kcal)'], ['protein', 'Protein (g)'], ['carbs', 'Carbs (g)'], ['fat', 'Fat (g)']] as const
   const show1 = (k: string, v: number) => String(k === 'kcal' ? Math.round(v) : Math.round(v * 10) / 10)
@@ -382,7 +385,7 @@ function nutritionEditor(grams: number | null, nutrients: Nutrients, onChange: (
     onChange()
   })
   const el = h('div', { class: 'nutri-edit' },
-    h('label', { class: 'nut-amount' }, grams ? 'Amount (g)' : 'Portion (× this amount)', amount),
+    h('label', { class: 'nut-amount' }, grams ? 'Amount (g)' : servings ? 'Servings' : 'Portion (× this amount)', amount),
     h('div', { class: 'nut-grid' }, ...inputs.map(([, , label]) => label)))
   return { el, state }
 }
@@ -629,7 +632,7 @@ function quickAdd() {
 
 // ---------- favorites and recent foods ----------
 const foodLine = (f: { name: string; grams: number | null; nutrients: Nutrients }) =>
-  h('span', { class: 'name' }, f.name, f.grams ? h('small', {}, ` ${fmt(f.grams)} g`) : null,
+  h('span', { class: 'name' }, f.name, h('small', {}, ` ${amountText(f)}`),
     h('small', { class: 'muted block' }, `${fmt(f.nutrients.kcal)} kcal · ${macroText(f.nutrients)}`))
 
 function favoritesFlow() {
@@ -640,8 +643,8 @@ function favoritesFlow() {
     if (recent.length >= 20) break
     if (!favs.some((f) => store.sameFood(f, e)) && !recent.some((r) => store.sameFood(r, e))) recent.push(e)
   }
-  const add = (f: { name: string; grams: number | null; nutrients: Nutrients; source: Source; barcode?: string }) =>
-    save([{ name: f.name, grams: f.grams, nutrients: f.nutrients, source: f.source, barcode: f.barcode }])
+  const add = (f: { name: string; grams: number | null; nutrients: Nutrients; source: Source; barcode?: string; servings?: number }) =>
+    save([{ name: f.name, grams: f.grams, nutrients: f.nutrients, source: f.source, barcode: f.barcode, servings: f.servings }])
 
   show(
     topBar('Favorites'),
@@ -662,7 +665,7 @@ function favoritesFlow() {
   )
 }
 
-const toFavorite = (e: Entry): store.Favorite => ({ id: uid(), name: e.name, grams: e.grams, nutrients: e.nutrients, source: e.source, barcode: e.barcode })
+const toFavorite = (e: Entry): store.Favorite => ({ id: uid(), name: e.name, grams: e.grams, nutrients: e.nutrients, source: e.source, barcode: e.barcode, servings: e.servings })
 
 const offLink = (code: string) =>
   h('p', {}, h('a', { href: `https://world.openfoodfacts.org/product/${encodeURIComponent(code)}`, target: '_blank', rel: 'noopener noreferrer' }, 'View on Open Food Facts'))
@@ -670,7 +673,7 @@ const offLink = (code: string) =>
 // ---------- edit a logged entry ----------
 function editEntry(e: Entry) {
   const name = h('input', { type: 'text', value: e.name, 'aria-label': 'Food name' })
-  const ed = nutritionEditor(e.grams, e.nutrients, () => {})
+  const ed = nutritionEditor(e.grams, e.nutrients, () => {}, e.servings)
   const isFav = store.getFavorites().some((f) => store.sameFood(f, e))
 
   show(
@@ -680,7 +683,8 @@ function editEntry(e: Entry) {
       if (!(ed.state.amount > 0)) return alert('Enter an amount above 0, or delete the entry.')
       try {
         store.updateEntry({ ...e, name: name.value.trim() || e.name,
-          grams: e.grams ? Math.round(ed.state.amount) : null, nutrients: ed.state.n })
+          grams: !e.grams ? null : Math.round(e.servings ? e.grams * ed.state.amount / e.servings : ed.state.amount),
+          ...(e.servings ? { servings: ed.state.amount } : {}), nutrients: ed.state.n })
         home()
       } catch (err) {
         errorView(err)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -224,13 +225,13 @@ fun AddScreen(s: UiState, vm: AppViewModel) {
                 if (favs.isNotEmpty()) {
                     Text("⭐ Favorites", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
                     favs.take(if (q.isEmpty()) 6 else 20).forEach { f ->
-                        FoodChoice(f.name, f.grams, f.nutrients.kcal, p.proteinBg) { vm.pick(FoodItem(f.name, f.grams ?: 0.0, f.nutrients), f.source, f.barcode) }
+                        FoodChoice(f.name, f.grams, f.nutrients.kcal, p.proteinBg, f.servings) { vm.pick(loggedItem(f.name, f.grams, f.nutrients, f.servings, f.barcode), f.source, f.barcode) }
                     }
                 }
                 if (recent.isNotEmpty()) {
                     Text("🕘 Recent", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = p.text)
                     recent.take(if (q.isEmpty()) 8 else 20).forEach { e ->
-                        FoodChoice(e.name, e.grams, e.nutrients.kcal, p.peachBg) { vm.pick(FoodItem(e.name, e.grams ?: 0.0, e.nutrients), e.source, e.barcode) }
+                        FoodChoice(e.name, e.grams, e.nutrients.kcal, p.peachBg, e.servings) { vm.pick(loggedItem(e.name, e.grams, e.nutrients, e.servings, e.barcode), e.source, e.barcode) }
                     }
                 }
             }
@@ -317,7 +318,7 @@ fun GradientButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FoodChoice(name: String, grams: Double?, kcal: Double, color: Color, onClick: () -> Unit) {
+private fun FoodChoice(name: String, grams: Double?, kcal: Double, color: Color, servings: Double? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.card).clickable(onClick = onClick).padding(12.dp),
@@ -326,7 +327,7 @@ private fun FoodChoice(name: String, grams: Double?, kcal: Double, color: Color,
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(name, color = p.text, fontWeight = FontWeight.Bold, maxLines = 2)
-            if (grams != null && grams > 0) Text("${AppViewModel.fmt(grams)} g", color = p.muted, fontSize = 12.sp)
+            amountText(grams, servings)?.let { Text(it, color = p.muted, fontSize = 12.sp) }
         }
         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(p.peachBg).padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text("${AppViewModel.fmt(kcal)} kcal", color = p.accent, fontWeight = FontWeight.ExtraBold)
@@ -345,47 +346,6 @@ internal fun Working(what: String) {
     }
 }
 
-/** An item being edited. Changing the amount rescales the nutrients; editing a nutrient keeps the new value. */
-private class Draft(item: FoodItem) {
-    val offNote = item.offNote
-    val estimate = item.estimate
-    val offCode = item.offCode
-    var name by mutableStateOf(item.name)
-    var grams by mutableStateOf(AppViewModel.fmt(item.grams))
-    var kcal by mutableStateOf(r(item.nutrients.kcal))
-    var protein by mutableStateOf(r(item.nutrients.protein))
-    var carbs by mutableStateOf(r(item.nutrients.carbs))
-    var fat by mutableStateOf(r(item.nutrients.fat))
-    private var base = item.nutrients // full precision, for [baseGrams]
-    private var baseGrams = item.grams
-
-    fun changeGrams(v: String) {
-        grams = v
-        val g = v.toDoubleOrNull() ?: return
-        if (baseGrams <= 0 || g < 0) return
-        val f = g / baseGrams
-        kcal = r(base.kcal * f); protein = r(base.protein * f); carbs = r(base.carbs * f); fat = r(base.fat * f)
-    }
-
-    /** Typing a nutrient re-bases the scaling, so a later amount change keeps the user's numbers in proportion. */
-    fun rebase() {
-        val g = grams.toDoubleOrNull()
-        if (g != null && g > 0) { base = current(); baseGrams = g }
-    }
-
-    private fun current() = Nutrients(kcal.d(), protein.d(), carbs.d(), fat.d())
-    fun toItem() = FoodItem(name.trim(), grams.d(), current().let {
-        // Keep sugar, fiber and sodium from the estimate, scaled to the amount logged.
-        val f = if (baseGrams > 0) grams.d() / baseGrams else 1.0
-        it.copy(sugar = base.sugar?.times(f), fiber = base.fiber?.times(f), sodium = base.sodium?.times(f))
-    }, offCode = offCode)
-
-    companion object {
-        fun r(v: Double) = AppViewModel.fmt(v) // as recorded (up to 2 decimals), so editing does not round the saved values
-        private fun String.d() = toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
-    }
-}
-
 @Composable
 fun ReviewScreen(s: UiState, vm: AppViewModel) {
     val p = LocalPalette.current
@@ -393,7 +353,7 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
     // shortcut: edits live in the screen and are lost if the activity is recreated (e.g. rotation); move to the ViewModel if that bites.
     val drafts = remember(a.items) { mutableStateListOf(*a.items.map(::Draft).toTypedArray()) }
     val total = drafts.map { it.toItem().nutrients }.fold(Nutrients.ZERO) { x, y -> x + y }
-    val valid = drafts.isNotEmpty() && drafts.all { it.grams.toDoubleOrNull() != null && it.kcal.toDoubleOrNull() != null }
+    val valid = drafts.isNotEmpty() && drafts.all { it.valid }
     val editing = a.editing
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -418,7 +378,11 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
                     if (drafts.size > 1) TextButton({ drafts.removeAt(i) }) { Text("Remove", color = p.danger) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Num("Amount (g)", d.grams, Modifier.weight(1f)) { d.changeGrams(it) }
+                    FilterChip(d.byServing, { d.useServings(true) }, { Text("Serving") })
+                    FilterChip(!d.byServing, { d.useServings(false) }, { Text("Grams") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Num(if (d.byServing) "Servings" else "Amount (g)", d.amount, Modifier.weight(1f)) { d.changeAmount(it) }
                     Num("Calories (kcal)", d.kcal, Modifier.weight(1f)) { d.kcal = it; d.rebase() }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -431,7 +395,7 @@ fun ReviewScreen(s: UiState, vm: AppViewModel) {
                 d.estimate?.let { ai -> TextButton({ drafts[i] = Draft(ai) }) { Text("Use the AI estimate instead") } }
             }
         }
-        SoftButton("+ Add another item", p.greenBg, Modifier.fillMaxWidth()) { drafts.add(Draft(FoodItem("", 100.0, Nutrients.ZERO))) }
+        SoftButton("+ Add another item", p.greenBg, Modifier.fillMaxWidth()) { drafts.add(Draft(FoodItem("", 0.0, Nutrients.ZERO, servings = 1.0))) }
 
         Text("Total ${AppViewModel.fmt(total.kcal)} kcal · Protein ${AppViewModel.fmt(total.protein)} g · Carbs ${AppViewModel.fmt(total.carbs)} g · Fat ${AppViewModel.fmt(total.fat)} g",
             color = p.text, fontWeight = FontWeight.Bold)

@@ -18,6 +18,8 @@ data class FoodItem(
     val offNote: String? = null, // whether Open Food Facts had this food, shown on the review screen
     val estimate: FoodItem? = null, // the AI's own numbers when [nutrients] come from Open Food Facts
     val offCode: String? = null, // barcode of the Open Food Facts product, for the link to its page
+    val servings: Double? = null, // set when the amount is counted in servings; grams is then 0 if unknown
+    val servingGrams: Double? = null, // weight of one serving, when known
 )
 
 data class MealEstimate(val items: List<FoodItem>, val notes: String)

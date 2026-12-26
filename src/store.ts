@@ -31,7 +31,7 @@ export interface Settings {
 }
 
 export interface WeightRecord { date: string; kg: number }
-export interface Favorite { id: string; name: string; grams: number | null; nutrients: Nutrients; source: Source; barcode?: string }
+export interface Favorite { id: string; name: string; grams: number | null; nutrients: Nutrients; source: Source; barcode?: string; servings?: number }
 
 // The owner's own targets are the defaults, so a fresh browser (e.g. the phone) starts with them.
 export const DEFAULT_GOALS: Goals = { kcal: 2000, carbs: 210, protein: 150, fat: 62, water: 8 }
@@ -100,6 +100,7 @@ export function cleanEntry(v: unknown): Entry | null {
     nutrients,
     source: oneOf(SOURCES, v.source) ? v.source : 'manual',
     ...(isCode(v.barcode) ? { barcode: v.barcode } : {}),
+    ...(isNum(v.servings) && v.servings > 0 ? { servings: v.servings } : {}),
   }
 }
 
@@ -132,6 +133,7 @@ function cleanFavorite(v: unknown): Favorite | null {
     nutrients,
     source: oneOf(SOURCES, v.source) ? v.source : 'manual',
     ...(isCode(v.barcode) ? { barcode: v.barcode } : {}),
+    ...(isNum(v.servings) && v.servings > 0 ? { servings: v.servings } : {}),
   }
 }
 
